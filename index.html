@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<!-- ============================================================
+  MS.TECH Universal ERP
+  File 01: index.html — Project Entry Point
+  Step 01: Project Setup
+  Purpose: App ka entry point. User ko check karke
+  login.html ya dashboard.html par bhejta hai.
+  NOTE: Supabase keys yahan hardcode NA karein.
+  Keys config.js me hongi (agli files me banegi).
+============================================================ -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MS.TECH Universal ERP — Smart Technology. Smarter Business.</title>
+  <meta name="description" content="MS.TECH Universal ERP — Inventory, Sales, Purchases, Accounts, Customers, Suppliers and Reports for every business." />
+  <link rel="stylesheet" href="assets/css/style.css" />
+  <style>
+    /* Temporary splash styles — full design system Step 2 me aayega */
+    *{margin:0;padding:0;box-sizing:border-box;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+    body{min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0b1220;color:#fff;padding:20px}
+    .splash{max-width:520px;width:100%;text-align:center;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:24px;padding:40px 28px;backdrop-filter:blur(16px)}
+    .logo{font-size:42px;font-weight:900;letter-spacing:.5px}
+    .logo span{color:#38bdf8}
+    .tagline{margin-top:6px;color:#cbd5e1;font-size:15px}
+    .loader{width:44px;height:44px;border:4px solid rgba(255,255,255,.2);border-top-color:#38bdf8;border-radius:50%;margin:28px auto 12px;animation:spin 1s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .status{color:#94a3b8;font-size:14px}
+    .manual{margin-top:22px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+    .manual a{color:#fff;text-decoration:none;font-size:13px;padding:9px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.25)}
+    .manual a.primary{background:#0284c7;border-color:#0284c7}
+    .version{margin-top:22px;font-size:12px;color:#64748b}
+  </style>
+</head>
+<body>
+  <main class="splash">
+    <div class="logo">MS.<span>TECH</span></div>
+    <div style="font-weight:700;letter-spacing:2px;font-size:13px;margin-top:4px">UNIVERSAL ERP</div>
+    <p class="tagline">Smart Technology. Smarter Business.</p>
+
+    <div class="loader" aria-hidden="true"></div>
+    <p class="status" id="statusText">Loading your workspace…</p>
+
+    <div class="manual">
+      <a class="primary" href="login.html">Go to Login</a>
+      <a href="dashboard.html">Go to Dashboard</a>
+    </div>
+
+    <p class="version">Version 1.0.0 &bull; File 01 / index.html &bull; Step 01: Project Setup</p>
+  </main>
+
+  <!--
+    ROUTING LOGIC:
+    - Agar user ne pehle login kiya hua hai (Supabase session),
+      to dashboard.html par bhejo.
+    - Warna login.html par bhejo.
+    - Abhi Step 01 me Supabase connect nahi hai, is liye
+      safe fallback login.html hai. Step 03 (Auth) me ye
+      logic Supabase session se connect hogi.
+  -->
+  <script>
+    (function () {
+      var statusEl = document.getElementById('statusText');
+
+      // Local check: agar pehle "mstech_logged_in" save hai to dashboard
+      // Ye sirf temporary routing hai. Real auth Step 03 me aayega.
+      var isLoggedIn = false;
+      try {
+        isLoggedIn = localStorage.getItem('mstech_logged_in') === '1';
+      } catch (e) {
+        isLoggedIn = false;
+      }
+
+      // 900ms splash ke baad redirect — taake branding nazar aaye
+      setTimeout(function () {
+        if (isLoggedIn) {
+          statusEl.textContent = 'Welcome back! Opening Dashboard…';
+          window.location.href = 'dashboard.html';
+        } else {
+          statusEl.textContent = 'Opening Login…';
+          window.location.href = 'login.html';
+        }
+      }, 900);
+    })();
+  </script>
+</body>
+</html>
