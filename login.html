@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<!-- ============================================================
+  MS.TECH Universal ERP
+  File 02: login.html — Login & Authentication Screen
+  Step 03: Login and Authentication (UI ready, Supabase
+  connection Step 05 / config.js me hogi)
+  Purpose: User email + password se login karega.
+  NOTE: Yahan koi Supabase key hardcode NA karein.
+============================================================ -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login — MS.TECH Universal ERP</title>
+  <meta name="description" content="Login to MS.TECH Universal ERP" />
+  <link rel="stylesheet" href="assets/css/style.css" />
+  <style>
+    /* Temporary login styles — full design system Step 02 me aayega */
+    *{margin:0;padding:0;box-sizing:border-box;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+    body{min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0b1220;color:#fff;padding:20px}
+    .wrap{width:100%;max-width:980px;display:grid;grid-template-columns:1.1fr .9fr;overflow:hidden;border-radius:24px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(16px)}
+    .left{padding:38px 34px;background:linear-gradient(160deg,rgba(2,132,199,.55),rgba(99,102,241,.35))}
+    .left h1{font-size:38px;line-height:1.1}
+    .left h1 span{color:#7dd3fc}
+    .left p{margin-top:14px;color:#e2e8f0;line-height:1.6;font-size:15px}
+    .points{margin-top:26px;display:grid;gap:10px}
+    .points div{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.16);padding:11px 13px;border-radius:12px;font-size:14px}
+    .right{padding:34px 30px;background:#0f172a}
+    .right h2{font-size:24px}
+    .right .sub{color:#94a3b8;font-size:13.5px;margin-top:6px}
+    label{display:block;margin-top:18px;font-size:13px;color:#cbd5e1}
+    input{width:100%;margin-top:7px;padding:12px 13px;border-radius:11px;border:1px solid #334155;background:#1e293b;color:#fff;outline:none;font-size:15px}
+    input:focus{border-color:#38bdf8;box-shadow:0 0 0 3px rgba(56,189,248,.18)}
+    .row{display:flex;justify-content:space-between;align-items:center;margin-top:14px;font-size:13px}
+    .row a{color:#7dd3fc;text-decoration:none}
+    .btn{width:100%;margin-top:20px;padding:13px;border:0;border-radius:12px;background:#0284c7;color:#fff;font-weight:700;font-size:15px;cursor:pointer}
+    .btn:disabled{opacity:.6;cursor:not-allowed}
+    .msg{margin-top:14px;font-size:13.5px;line-height:1.5;min-height:20px}
+    .msg.error{color:#fda4af}
+    .msg.success{color:#86efac}
+    .msg.info{color:#93c5fd}
+    .demo{margin-top:16px;padding:12px;border:1px dashed #334155;border-radius:12px;font-size:12.5px;color:#94a3b8;line-height:1.6}
+    .demo b{color:#e2e8f0}
+    .back{margin-top:18px;text-align:center}
+    .back a{color:#94a3b8;font-size:13px;text-decoration:none}
+    @media(max-width:760px){.wrap{grid-template-columns:1fr}.left{display:none}}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <!-- LEFT: Branding -->
+    <section class="left">
+      <div style="font-weight:900;font-size:28px">MS.<span style="color:#7dd3fc">TECH</span></div>
+      <div style="letter-spacing:2px;font-size:12px;font-weight:700;margin-top:4px">UNIVERSAL ERP</div>
+      <h1 style="margin-top:28px">Smart Technology.<br /><span>Smarter Business.</span></h1>
+      <p>Ek hi software me Inventory, Sales, Purchases, Customers, Suppliers, Accounts aur Reports — har business ke liye.</p>
+      <div class="points">
+        <div>📦 Inventory + Barcode + Stock Alerts</div>
+        <div>🧾 Fast POS + Thermal Receipt Printing</div>
+        <div>📊 Profit, P&amp;L aur Cash Flow Reports</div>
+      </div>
+    </section>
+
+    <!-- RIGHT: Login Form -->
+    <section class="right">
+      <h2>Welcome back</h2>
+      <p class="sub">Apne business account me login karein.</p>
+
+      <form id="loginForm" autocomplete="on">
+        <label for="email">Email Address</label>
+        <input id="email" name="email" type="email" placeholder="you@yourshop.com" required />
+
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" placeholder="••••••••" required minlength="6" />
+
+        <div class="row">
+          <label style="margin:0;display:flex;gap:7px;align-items:center"><input id="rememberMe" type="checkbox" style="width:auto;margin:0" /> Remember me</label>
+          <a href="#" id="forgotLink">Forgot password?</a>
+        </div>
+
+        <button class="btn" id="loginBtn" type="submit">Login to Dashboard →</button>
+        <p class="msg info" id="msg">Step 02 me Supabase connect hoga. Tab tak Demo Mode use karein.</p>
+      </form>
+
+      <div class="demo">
+        <b>Demo Mode (abhi ke liye):</b><br />
+        Koi bhi email + 6+ character password likh kar Login dabayen.<br />
+        Ye sirf UI test ke liye hai. Real login Supabase Auth se Step 03 me connect hoga.
+      </div>
+
+      <p class="back"><a href="index.html">← Back to Home</a></p>
+    </section>
+  </main>
+
+  <script>
+    // ==========================================================
+    // LOGIN LOGIC — Step 02 (Temporary Demo Mode)
+    // Step 03 me yahan Supabase Auth ka code aayega:
+    //   supabase.auth.signInWithPassword({ email, password })
+    // Abhi ke liye sirf form validation + demo login hai.
+    // ==========================================================
+    var form = document.getElementById('loginForm');
+    var msg = document.getElementById('msg');
+    var btn = document.getElementById('loginBtn');
+
+    function showMsg(text, type) {
+      msg.textContent = text;
+      msg.className = 'msg ' + (type || 'info');
+    }
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+
+      var email = document.getElementById('email').value.trim();
+      var password = document.getElementById('password').value;
+      var remember = document.getElementById('rememberMe').checked;
+
+      // 1. Basic validation
+      if (!email || !email.includes('@')) {
+        showMsg('Please enter a valid email address.', 'error');
+        return;
+      }
+      if (!password || password.length < 6) {
+        showMsg('Password must be at least 6 characters.', 'error');
+        return;
+      }
+
+      // 2. Loading state
+      btn.disabled = true;
+      btn.textContent = 'Logging in…';
+      showMsg('Checking credentials…', 'info');
+
+      // 3. DEMO LOGIN — Supabase aane par is block ko replace karna hai
+      setTimeout(function () {
+        try {
+          // index.html isi flag ko check karke dashboard bhejta hai
+          localStorage.setItem('mstech_logged_in', '1');
+          localStorage.setItem('mstech_user_email', email);
+          localStorage.setItem('mstech_remember', remember ? '1' : '0');
+        } catch (err) {
+          // Agar browser storage block kare to bhi dashboard khol do
+        }
+        showMsg('Login successful! Opening Dashboard…', 'success');
+        setTimeout(function () {
+          window.location.href = 'dashboard.html';
+        }, 600);
+      }, 700);
+    });
+
+    // Forgot password — abhi ke liye info only
+    document.getElementById('forgotLink').addEventListener('click', function (e) {
+      e.preventDefault();
+      showMsg('Forgot password Supabase Auth ke sath Step 03 me enable hoga.', 'info');
+    });
+
+    // Agar pehle se login hai to seedha dashboard
+    try {
+      if (localStorage.getItem('mstech_logged_in') === '1') {
+        showMsg('Already logged in. Opening Dashboard…', 'success');
+        setTimeout(function () { window.location.href = 'dashboard.html'; }, 600);
+      }
+    } catch (e) {}
+  </script>
+</body>
+</html>
