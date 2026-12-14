@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<!-- ============================================================
+  MS.TECH Universal ERP
+  File 08a: customers.html — Customer Management
+  Step 09: Customers
+  Features: Customer Profiles, Add/Edit/Delete, Search,
+  Customer Ledger (Sales + Payments), Outstanding,
+  Payment Collection, Transaction History
+  Data: Supabase > customers, sales, sale_payments
+  Agar Supabase nahi hai to Demo Mode (localStorage).
+============================================================ -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Customers — MS.TECH Universal ERP</title>
+  <link rel="stylesheet" href="assets/css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script src="js/shop-context.js"></script>
+
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+    body{background:#0b1220;color:#fff;min-height:100vh}
+    a{color:inherit;text-decoration:none}
+    .layout{display:flex;min-height:100vh}
+    .sidebar{width:250px;flex-shrink:0;background:rgba(255,255,255,.06);border-right:1px solid rgba(255,255,255,.12);padding:20px 14px;position:sticky;top:0;height:100vh}
+    .brand{font-weight:900;font-size:22px;padding:4px 10px 14px}.brand span{color:#38bdf8}
+    .brand small{display:block;font-size:10px;letter-spacing:2px;color:#94a3b8;margin-top:2px}
+    .nav-item{display:flex;gap:10px;padding:11px 12px;border-radius:11px;color:#cbd5e1;font-size:14px}
+    .nav-item:hover{background:rgba(255,255,255,.08)}.nav-item.active{background:#0284c7;color:#fff;font-weight:600}
+    .main{flex:1;padding:22px;min-width:0}
+    .topbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+    .topbar h1{font-size:24px}.topbar p{color:#94a3b8;font-size:13px}
+    .top-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+    .btn{padding:10px 16px;border-radius:11px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;cursor:pointer;font-size:13.5px}
+    .btn.primary{background:#0284c7;border-color:#0284c7;font-weight:600}
+    .btn.green{background:rgba(34,197,94,.18);border-color:rgba(34,197,94,.4);color:#86efac}
+    .btn.danger{background:rgba(244,63,94,.18);border-color:rgba(244,63,94,.4);color:#fda4af}
+    .btn.small{padding:7px 11px;font-size:12.5px}
+    input,select{padding:11px 12px;border-radius:11px;border:1px solid #334155;background:#1e293b;color:#fff;outline:none;font-size:14px;width:100%}
+    input:focus{border-color:#38bdf8}
+    label{display:block;font-size:13px;color:#cbd5e1;margin:12px 0 6px}
+    .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
+    .stat{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px}
+    .stat .l{font-size:13px;color:#94a3b8}.stat .v{font-size:22px;font-weight:800;margin-top:6px}
+    .panel{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:16px;overflow-x:auto}
+    table{width:100%;border-collapse:collapse;font-size:13.5px;min-width:760px}
+    th{text-align:left;color:#94a3b8;padding:10px 8px;border-bottom:1px solid rgba(255,255,255,.12)}
+    td{padding:11px 8px;border-bottom:1px solid rgba(255,255,255,.07)}
+    .pill{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px}
+    .pill.green{background:rgba(34,197,94,.2);color:#86efac}.pill.amber{background:rgba(245,158,11,.2);color:#fcd34d}.pill.red{background:rgba(244,63,94,.2);color:#fda4af}
+    .empty{padding:30px;text-align:center;color:#94a3b8}
+    .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:flex-start;justify-content:center;padding:22px;z-index:99;overflow:auto}
+    .modal-bg.show{display:flex}
+    .modal{background:#0f172a;border:1px solid rgba(255,255,255,.15);border-radius:20px;padding:24px;width:100%;max-width:620px}
+    .modal h2{font-size:20px}
+    .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+    .modal-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
+    .ledger-row{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:13.5px}
+    @media(max-width:900px){.sidebar{display:none}.stats{grid-template-columns:1fr 1fr}.grid2{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">MS.<span>TECH</span><small>UNIVERSAL ERP</small></div>
+    <a class="nav-item" href="dashboard.html">📊 Dashboard</a>
+    <a class="nav-item" href="inventory.html">📦 Inventory</a>
+    <a class="nav-item" href="purchases.html">🛒 Purchases</a>
+    <a class="nav-item" href="sales.html">🧾 Sales / POS</a>
+    <a class="nav-item active" href="customers.html">👥 Customers</a>
+    <a class="nav-item" href="suppliers.html">🏭 Suppliers</a>
+    <a class="nav-item" href="expenses.html">💸 Expenses</a>
+    <a class="nav-item" href="accounts.html">🏦 Accounts</a>
+    <a class="nav-item" href="reports.html">📈 Reports</a>
+    <a class="nav-item" href="settings.html">⚙️ Settings</a>
+    <div style="margin-top:20px;border-top:1px solid rgba(255,255,255,.12);padding-top:14px">
+      <button class="btn" style="width:100%" onclick="window.location.href='dashboard.html'">← Back to Dashboard</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div><h1>👥 Customers</h1><p id="modeText">Loading…</p></div>
+      <div class="top-actions">
+        <button class="btn" onclick="exportCSV()">⬇ Export CSV</button>
+        <button class="btn primary" onclick="openAddModal()">+ New Customer</button>
+      </div>
+    </div>
+
+    <section class="stats">
+      <div class="stat"><div class="l">Total Customers</div><div class="v" id="stTotal">0</div></div>
+      <div class="stat"><div class="l">Total Sales to Customers</div><div class="v" id="stSales">Rs 0</div></div>
+      <div class="stat"><div class="l">Total Collected</div><div class="v" id="stPaid">Rs 0</div></div>
+      <div class="stat"><div class="l">Total Outstanding</div><div class="v" style="color:#fcd34d" id="stOut">Rs 0</div></div>
+    </section>
+
+    <div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap">
+      <input id="searchInput" placeholder="🔍 Search name, phone…" oninput="renderTable()" style="flex:2;min-width:200px" />
+      <select id="filterOut" onchange="renderTable()" style="flex:1;min-width:160px">
+        <option value="">All Customers</option><option value="out">Outstanding Only</option><option value="clear">Clear (No Udhaar)</option>
+      </select>
+    </div>
+
+    <div class="panel">
+      <table>
+        <thead><tr><th>Customer</th><th>Phone</th><th>Sales</th><th>Paid</th><th>Outstanding</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+      <div class="empty" id="emptyBox" style="display:none">No customers yet. <b>+ New Customer</b> se pehla customer add karein.</div>
+    </div>
+  </main>
+</div>
+
+<!-- ADD / EDIT MODAL -->
+<div class="modal-bg" id="formModalBg">
+  <div class="modal">
+    <h2 id="formTitle">New Customer</h2>
+    <form id="customerForm">
+      <div class="grid2">
+        <div><label>Full Name *</label><input id="f_name" required placeholder="e.g. Ahmed Khan" /></div>
+        <div><label>Phone</label><input id="f_phone" placeholder="03xx-xxxxxxx" /></div>
+        <div><label>Email</label><input id="f_email" type="email" placeholder="optional" /></div>
+        <div><label>Opening Balance (Rs)</label><input id="f_opening" type="number" min="0" step="0.01" value="0" /></div>
+      </div>
+      <label>Address</label><input id="f_address" placeholder="Home / Shop address" />
+      <p id="formError" style="color:#fda4af;font-size:13px;margin-top:10px;min-height:18px"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn" onclick="closeFormModal()">Cancel</button>
+        <button type="submit" class="btn primary" id="saveBtn">Save Customer</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- LEDGER MODAL -->
+<div class="modal-bg" id="ledgerModalBg">
+  <div class="modal" style="max-width:680px">
+    <h2 id="ledgerTitle">Customer Ledger</h2>
+    <p id="ledgerSub" style="color:#94a3b8;font-size:13px;margin-top:4px"></p>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0">
+      <div style="background:rgba(255,255,255,.06);padding:12px;border-radius:12px"><div style="color:#94a3b8;font-size:12px">Total Sales</div><div id="lg_sales" style="font-weight:800;margin-top:4px">Rs 0</div></div>
+      <div style="background:rgba(255,255,255,.06);padding:12px;border-radius:12px"><div style="color:#94a3b8;font-size:12px">Total Paid</div><div id="lg_paid" style="font-weight:800;margin-top:4px">Rs 0</div></div>
+      <div style="background:rgba(255,255,255,.06);padding:12px;border-radius:12px"><div style="color:#94a3b8;font-size:12px">Outstanding</div><div id="lg_out" style="font-weight:800;margin-top:4px;color:#fcd34d">Rs 0</div></div>
+    </div>
+    <h3 style="font-size:15px;margin-bottom:8px">Transaction History</h3>
+    <div id="ledgerList" style="max-height:320px;overflow:auto"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn" onclick="closeLedger()">Close</button>
+      <button type="button" class="btn green" id="ledgerCollectBtn">💰 Collect Payment</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  let customers = [], sales = [], payments = [];
+  let currentUser = null, isSupabase = false, editingId = null, ledgerCustomerId = null;
+  const C_KEY='mstech_demo_customers', S_KEY='mstech_demo_sales', PAY_KEY='mstech_demo_sale_payments';
+
+  function loadDemo(key, fb){ try{ const v=JSON.parse(localStorage.getItem(key)||'null'); if(Array.isArray(v)) return v; }catch(e){} return fb; }
+  function saveDemo(key,v){ try{ localStorage.setItem(key, JSON.stringify(v)); }catch(e){} }
+  function fmt(n){ return 'Rs ' + Number(n||0).toLocaleString('en-PK'); }
+  function escapeHtml(s){ return String(s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+  async function loadAll(){
+    if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+      const user = await mstechGetUser();
+      if (user) {
+        isSupabase = true; currentUser = user;
+        const [cRes, sRes, pRes] = await Promise.all([
+          supabaseClient.from('customers').select('*').order('created_at',{ascending:false}),
+          supabaseClient.from('sales').select('*').order('created_at',{ascending:false}),
+          supabaseClient.from('sale_payments').select('*').order('created_at',{ascending:false})
+        ]);
+        if(!cRes.error) customers = cRes.data || [];
+        if(!sRes.error) sales = sRes.data || [];
+        if(!pRes.error) payments = pRes.data || [];
+        document.getElementById('modeText').textContent = '✅ Connected to Supabase — Real Data';
+        renderTable(); return;
+      }
+    }
+    isSupabase = false;
+    document.getElementById('modeText').textContent = '⚠️ Demo Mode — Supabase keys set karne par Real Data aayega';
+    customers = loadDemo(C_KEY, [{ id:'c1', name:'Ahmed Khan', phone:'0300-1111111', email:'', address:'Lahore', opening_balance:0 }]);
+    sales = loadDemo(S_KEY, []);
+    payments = loadDemo(PAY_KEY, []);
+    renderTable();
+  }
+
+  // Customer ka hisaab: Opening + Sales - Payments
+  function calcCustomer(c){
+    const cSales = sales.filter(s=> String(s.customer_id)===String(c.id) && s.status!=='CANCELLED');
+    const totalSales = cSales.reduce((s,x)=> s+Number(x.grand_total||0),0);
+    // Paid = sale_payments (jo alag se aayi) + sales ke paid_amount se double count se bachne ke liye:
+    // Supabase me sale_payments alag table hai, sales.paid_amount uska sum hai.
+    // Is liye paid = sale_payments ka sum (agar payments hain) warna sales paid sum.
+    let totalPaid = 0;
+    const cPays = payments.filter(p=> String(p.customer_id)===String(c.id));
+    if(cPays.length) totalPaid = cPays.reduce((s,x)=> s+Number(x.amount||0),0);
+    else totalPaid = cSales.reduce((s,x)=> s+Number(x.paid_amount||0),0);
+    // Demo mode me sales ke items me paid_amount hi kaafi hai, payments alag se nahi
+    // Agar demo me payments bhi hain to double count na ho — demo me payments save nahi karte is liye theek hai
+    const out = Number(c.opening_balance||0) + totalSales - totalPaid;
+    return { totalSales, totalPaid, out, cSales, cPays };
+  }
+
+  function renderTable(){
+    const q = document.getElementById('searchInput').value.trim().toLowerCase();
+    const f = document.getElementById('filterOut').value;
+    let list = customers.map(c=> ({ c, ...calcCustomer(c) }));
+    if(q) list = list.filter(x=> String(x.c.name||'').toLowerCase().includes(q) || String(x.c.phone||'').toLowerCase().includes(q));
+    if(f==='out') list = list.filter(x=> x.out > 0);
+    if(f==='clear') list = list.filter(x=> x.out <= 0);
+
+    document.getElementById('stTotal').textContent = customers.length;
+    document.getElementById('stSales').textContent = fmt(list.reduce((s,x)=> s+x.totalSales,0));
+    document.getElementById('stPaid').textContent = fmt(list.reduce((s,x)=> s+x.totalPaid,0));
+    document.getElementById('stOut').textContent = fmt(list.reduce((s,x)=> s+Math.max(0,x.out),0));
+
+    const tb = document.getElementById('tbody');
+    document.getElementById('emptyBox').style.display = list.length ? 'none':'block';
+    tb.innerHTML = list.map(x=>{
+      const pill = x.out>0 ? '<span class="pill amber">Outstanding</span>' : '<span class="pill green">Clear</span>';
+      return '<tr><td><b>'+escapeHtml(x.c.name)+'</b><div style="color:#94a3b8;font-size:12px">'+escapeHtml(x.c.address||'')+'</div></td>' +
+      '<td>'+escapeHtml(x.c.phone||'—')+'</td><td>'+fmt(x.totalSales)+'</td><td>'+fmt(x.totalPaid)+'</td><td><b style="color:#fcd34d">'+fmt(x.out)+'</b></td><td>'+pill+'</td>' +
+      '<td style="white-space:nowrap"><button class="btn small" onclick="openLedger(\''+x.c.id+'\')">📒 Ledger</button> ' +
+      '<button class="btn small green" onclick="collectFor(\''+x.c.id+'\')">💰 Collect</button> ' +
+      '<button class="btn small" onclick="editCustomer(\''+x.c.id+'\')">✏️</button> ' +
+      '<button class="btn small danger" onclick="deleteCustomer(\''+x.c.id+'\')">🗑️</button></td></tr>';
+    }).join('');
+  }
+
+  function openAddModal(){
+    editingId = null;
+    document.getElementById('formTitle').textContent = 'New Customer';
+    document.getElementById('customerForm').reset();
+    document.getElementById('f_opening').value = 0;
+    document.getElementById('formError').textContent = '';
+    document.getElementById('formModalBg').classList.add('show');
+  }
+  function closeFormModal(){ document.getElementById('formModalBg').classList.remove('show'); }
+  document.getElementById('formModalBg').addEventListener('click', e=>{ if(e.target.id==='formModalBg') closeFormModal(); });
+
+  function editCustomer(id){
+    const c = customers.find(x=> String(x.id)===String(id)); if(!c) return;
+    editingId = c.id;
+    document.getElementById('formTitle').textContent = 'Edit Customer';
+    document.getElementById('f_name').value = c.name||'';
+    document.getElementById('f_phone').value = c.phone||'';
+    document.getElementById('f_email').value = c.email||'';
+    document.getElementById('f_opening').value = c.opening_balance||0;
+    document.getElementById('f_address').value = c.address||'';
+    document.getElementById('formModalBg').classList.add('show');
+  }
+
+  document.getElementById('customerForm').addEventListener('submit', async function(e){
+    e.preventDefault();
+    const name = document.getElementById('f_name').value.trim();
+    if(!name){ document.getElementById('formError').textContent='Name zaroori hai.'; return; }
+    const payload = { name, phone: document.getElementById('f_phone').value.trim(), email: document.getElementById('f_email').value.trim(), opening_balance: Number(document.getElementById('f_opening').value||0), address: document.getElementById('f_address').value.trim() };
+    const btn = document.getElementById('saveBtn'); btn.disabled=true; btn.textContent='Saving…';
+    try{
+      if(isSupabase && currentUser){
+        if(editingId){ const { error } = await supabaseClient.from('customers').update(payload).eq('id', editingId); if(error) throw error; }
+        else { const { error } = await supabaseClient.from('customers').insert({ owner_id: currentUser.id, ...payload }); if(error) throw error; }
+        await loadAll();
+      } else {
+        if(editingId){ const i=customers.findIndex(x=> String(x.id)===String(editingId)); if(i>=0) customers[i]={...customers[i], ...payload}; }
+        else customers.unshift({ id:'c'+Date.now(), ...payload });
+        saveDemo(C_KEY, customers); renderTable();
+      }
+      closeFormModal();
+      if(typeof mstechToast==='function') mstechToast('✅ Customer saved!');
+    } catch(err){ document.getElementById('formError').textContent='Error: '+(err.message||err); }
+    finally{ btn.disabled=false; btn.textContent='Save Customer'; }
+  });
+
+  async function deleteCustomer(id){
+    const c = customers.find(x=> String(x.id)===String(id)); if(!c) return;
+    const calc = calcCustomer(c);
+    if(calc.totalSales>0){ alert('Is customer ki sales history hai, is liye delete nahi kar sakte. Pehle uski sales handle karein.'); return; }
+    if(!confirm('Kya "'+c.name+'" ko delete karna hai?')) return;
+    if(isSupabase && currentUser){ const { error } = await supabaseClient.from('customers').delete().eq('id', id); if(error){ alert('Error: '+error.message); return; } await loadAll(); }
+    else { customers = customers.filter(x=> String(x.id)!==String(id)); saveDemo(C_KEY, customers); renderTable(); }
+    if(typeof mstechToast==='function') mstechToast('🗑️ Customer deleted');
+  }
+
+  // ===== Ledger =====
+  function openLedger(id){
+    const c = customers.find(x=> String(x.id)===String(id)); if(!c) return;
+    ledgerCustomerId = id;
+    const calc = calcCustomer(c);
+    document.getElementById('ledgerTitle').textContent = '📒 ' + c.name + ' — Ledger';
+    document.getElementById('ledgerSub').textContent = (c.phone||'') + (c.address ? ' • ' + c.address : '') + ' • Opening: ' + fmt(c.opening_balance||0);
+    document.getElementById('lg_sales').textContent = fmt(calc.totalSales);
+    document.getElementById('lg_paid').textContent = fmt(calc.totalPaid);
+    document.getElementById('lg_out').textContent = fmt(calc.out);
+
+    // History: sales + payments mix, date ke hisaab se
+    let rows = [];
+    calc.cSales.forEach(s=> rows.push({ date: s.sale_date||s.created_at||'', label:'Sale — '+s.invoice_no, type:'sale', amount: Number(s.grand_total||0), paid: Number(s.paid_amount||0) }));
+    calc.cPays.forEach(p=> rows.push({ date: p.payment_date||p.created_at||'', label:'Payment Received', type:'pay', amount: -Number(p.amount||0), paid: 0 }));
+    rows.sort((a,b)=> String(b.date).localeCompare(String(a.date)));
+    document.getElementById('ledgerList').innerHTML = rows.length ? rows.map(r=>{
+      const amt = r.type==='sale' ? '+ '+fmt(r.amount) : fmt(r.amount);
+      const col = r.type==='sale' ? '#fda4af' : '#86efac';
+      return '<div class="ledger-row"><span>'+escapeHtml(r.label)+'<div style="color:#94a3b8;font-size:12px">'+String(r.date).slice(0,10)+'</div></span><b style="color:'+col+'">'+amt+'</b></div>';
+    }).join('') : '<p style="color:#94a3b8;padding:10px">Koi transaction nahi hai.</p>';
+    document.getElementById('ledgerModalBg').classList.add('show');
+  }
+  function closeLedger(){ document.getElementById('ledgerModalBg').classList.remove('show'); }
+  document.getElementById('ledgerModalBg').addEventListener('click', e=>{ if(e.target.id==='ledgerModalBg') closeLedger(); });
+  document.getElementById('ledgerCollectBtn').addEventListener('click', ()=>{ closeLedger(); collectFor(ledgerCustomerId); });
+
+  // ===== Collect Payment =====
+  async function collectFor(id){
+    const c = customers.find(x=> String(x.id)===String(id)); if(!c) return;
+    const calc = calcCustomer(c);
+    if(calc.out <= 0){ alert('Is customer ka koi outstanding nahi hai.'); return; }
+    const val = prompt('Collect Payment — ' + c.name + '\nOutstanding: ' + fmt(calc.out) + '\n\nKitni payment leni hai?', calc.out);
+    if(val===null) return;
+    const amt = Number(val);
+    if(isNaN(amt)||amt<=0||amt>calc.out){ alert('Valid amount likhein (outstanding se zyada nahi).'); return; }
+
+    if(isSupabase && currentUser){
+      // Payment ko sab se purani outstanding sale par lagao (FIFO)
+      // Simple: sale_payments me entry + us sale ka balance update
+      // Pehle sab se purani outstanding sale dhoondo
+      const outstandingSales = calc.cSales.filter(s=> Number(s.balance||0)>0).sort((a,b)=> String(a.sale_date).localeCompare(String(b.sale_date)));
+      let remaining = amt;
+      // Agar koi specific sale nahi, to bhi sale_payments me record karo (customer-level payment)
+      const targetSale = outstandingSales[0] || null;
+      const { error } = await supabaseClient.from('sale_payments').insert({ owner_id: currentUser.id, sale_id: targetSale?targetSale.id:null, customer_id: c.id, amount: amt, payment_method:'Cash', payment_date: new Date().toISOString().slice(0,10), note:'Collected from Customers page' });
+      if(error){ alert('Error: '+error.message); return; }
+      // Target sale ka balance update karo
+      if(targetSale){
+        const pay = Math.min(remaining, Number(targetSale.balance||0));
+        await supabaseClient.from('sales').update({ paid_amount: Number(targetSale.paid_amount)+pay, balance: Number(targetSale.balance)-pay }).eq('id', targetSale.id);
+      }
+      await loadAll();
+    } else {
+      // Demo: sab se purani outstanding sale par lagao
+      const outstandingSales = calc.cSales.filter(s=> Number(s.balance||0)>0).sort((a,b)=> String(a.sale_date).localeCompare(String(b.sale_date)));
+      if(outstandingSales.length){
+        const s = outstandingSales[0];
+        const pay = Math.min(amt, Number(s.balance||0));
+        s.paid_amount = Number(s.paid_amount)+pay;
+        s.balance = Number(s.balance)-pay;
+        saveDemo(S_KEY, sales);
+      } else {
+        // Agar sale ka balance nahi to opening se minus — simple: opening kam karo
+        c.opening_balance = Math.max(0, Number(c.opening_balance||0) - amt);
+        saveDemo(C_KEY, customers);
+      }
+      renderTable();
+    }
+    if(typeof mstechToast==='function') mstechToast('✅ Payment collected: '+fmt(amt));
+  }
+
+  function exportCSV(){
+    if(!customers.length){ alert('Export ke liye koi customer nahi.'); return; }
+    let csv='Name,Phone,Email,Address,Opening,Total Sales,Total Paid,Outstanding\n';
+    customers.forEach(c=>{
+      const calc = calcCustomer(c);
+      csv += [c.name,c.phone,c.email,c.address,c.opening_balance,calc.totalSales,calc.totalPaid,calc.out].map(v=> '"'+String(v??'').replace(/"/g,'""')+'"').join(',')+'\n';
+    });
+    const blob=new Blob([csv],{type:'text/csv'}); const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob); a.download='mstech-customers-'+new Date().toISOString().slice(0,10)+'.csv'; a.click();
+  }
+
+  loadAll();
+</script>
+</body>
+</html>
