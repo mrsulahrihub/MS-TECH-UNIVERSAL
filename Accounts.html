@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<!-- ============================================================
+  MS.TECH Universal ERP
+  File 09b: accounts.html — Cash & Bank Accounts
+  Step 10: Accounts
+  Features: Cash / Bank Accounts, Add/Edit, Opening Balance,
+  Account Ledger (Income / Expense / Transfer),
+  Transfer Between Accounts, Balance Summary
+  Data: Supabase > accounts, account_transactions
+  Agar Supabase nahi hai to Demo Mode (localStorage).
+  Business Rules:
+  - Transfer: From account -= amount, To account += amount
+  - Expense se account balance auto kam hota hai (expenses.html se)
+  - Manual Income / Withdrawal bhi ledger me record hota hai
+============================================================ -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Accounts — MS.TECH Universal ERP</title>
+  <link rel="stylesheet" href="assets/css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script src="js/shop-context.js"></script>
+
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+    body{background:#0b1220;color:#fff;min-height:100vh}
+    a{color:inherit;text-decoration:none}
+    .layout{display:flex;min-height:100vh}
+    .sidebar{width:250px;flex-shrink:0;background:rgba(255,255,255,.06);border-right:1px solid rgba(255,255,255,.12);padding:20px 14px;position:sticky;top:0;height:100vh}
+    .brand{font-weight:900;font-size:22px;padding:4px 10px 14px}.brand span{color:#38bdf8}
+    .brand small{display:block;font-size:10px;letter-spacing:2px;color:#94a3b8;margin-top:2px}
+    .nav-item{display:flex;gap:10px;padding:11px 12px;border-radius:11px;color:#cbd5e1;font-size:14px}
+    .nav-item:hover{background:rgba(255,255,255,.08)}.nav-item.active{background:#0284c7;color:#fff;font-weight:600}
+    .main{flex:1;padding:22px;min-width:0}
+    .topbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+    .topbar h1{font-size:24px}.topbar p{color:#94a3b8;font-size:13px}
+    .top-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+    .btn{padding:10px 16px;border-radius:11px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;cursor:pointer;font-size:13.5px}
+    .btn.primary{background:#0284c7;border-color:#0284c7;font-weight:600}
+    .btn.green{background:rgba(34,197,94,.18);border-color:rgba(34,197,94,.4);color:#86efac}
+    .btn.danger{background:rgba(244,63,94,.18);border-color:rgba(244,63,94,.4);color:#fda4af}
+    .btn.small{padding:7px 11px;font-size:12.5px}
+    input,select{padding:11px 12px;border-radius:11px;border:1px solid #334155;background:#1e293b;color:#fff;outline:none;font-size:14px;width:100%}
+    input:focus,select:focus{border-color:#38bdf8}
+    label{display:block;font-size:13px;color:#cbd5e1;margin:12px 0 6px}
+    .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px}
+    .stat{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px}
+    .stat .l{font-size:13px;color:#94a3b8}.stat .v{font-size:22px;font-weight:800;margin-top:6px}
+    .acc-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px}
+    .acc-card{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:16px;cursor:pointer}
+    .acc-card:hover{border-color:#38bdf8}
+    .acc-card.active{border-color:#38bdf8;background:rgba(56,189,248,.1)}
+    .acc-card .type{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(56,189,248,.2);color:#7dd3fc}
+    .panel{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:16px;overflow-x:auto}
+    table{width:100%;border-collapse:collapse;font-size:13.5px;min-width:680px}
+    th{text-align:left;color:#94a3b8;padding:10px 8px;border-bottom:1px solid rgba(255,255,255,.12)}
+    td{padding:11px 8px;border-bottom:1px solid rgba(255,255,255,.07)}
+    .empty{padding:30px;text-align:center;color:#94a3b8}
+    .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:flex-start;justify-content:center;padding:22px;z-index:99;overflow:auto}
+    .modal-bg.show{display:flex}
+    .modal{background:#0f172a;border:1px solid rgba(255,255,255,.15);border-radius:20px;padding:24px;width:100%;max-width:560px}
+    .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+    .modal-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
+    .tx-row{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:13.5px}
+    @media(max-width:900px){.sidebar{display:none}.stats,.acc-grid{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">MS.<span>TECH</span><small>UNIVERSAL ERP</small></div>
+    <a class="nav-item" href="dashboard.html">📊 Dashboard</a>
+    <a class="nav-item" href="inventory.html">📦 Inventory</a>
+    <a class="nav-item" href="purchases.html">🛒 Purchases</a>
+    <a class="nav-item" href="sales.html">🧾 Sales / POS</a>
+    <a class="nav-item" href="customers.html">👥 Customers</a>
+    <a class="nav-item" href="suppliers.html">🏭 Suppliers</a>
+    <a class="nav-item" href="expenses.html">💸 Expenses</a>
+    <a class="nav-item active" href="accounts.html">🏦 Accounts</a>
+    <a class="nav-item" href="reports.html">📈 Reports</a>
+    <a class="nav-item" href="settings.html">⚙️ Settings</a>
+    <div style="margin-top:20px;border-top:1px solid rgba(255,255,255,.12);padding-top:14px">
+      <button class="btn" style="width:100%" onclick="window.location.href='dashboard.html'">← Back to Dashboard</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div><h1>🏦 Accounts</h1><p id="modeText">Loading…</p></div>
+      <div class="top-actions">
+        <button class="btn" onclick="openTransferModal()">🔄 Transfer</button>
+        <button class="btn green" onclick="openTxModal('INCOME')">+ Add Money</button>
+        <button class="btn" style="background:rgba(244,63,94,.15);border-color:rgba(244,63,94,.4);color:#fda4af" onclick="openTxModal('EXPENSE')">− Withdraw</button>
+        <button class="btn primary" onclick="openAddModal()">+ New Account</button>
+      </div>
+    </div>
+
+    <section class="stats">
+      <div class="stat"><div class="l">Total Balance (All Accounts)</div><div class="v" id="stTotal">Rs 0</div></div>
+      <div class="stat"><div class="l">Cash in Hand</div><div class="v" id="stCash">Rs 0</div></div>
+      <div class="stat"><div class="l">Bank Balance</div><div class="v" id="stBank">Rs 0</div></div>
+    </section>
+
+    <div class="acc-grid" id="accGrid"></div>
+    <div class="empty" id="accEmpty" style="display:none">No accounts yet. <b>+ New Account</b> se pehla account banao.</div>
+
+    <div class="panel">
+      <h3 style="font-size:16px;margin-bottom:6px">📒 <span id="ledgerTitle">Select an account to see its ledger</span></h3>
+      <p id="ledgerSub" style="color:#94a3b8;font-size:13px;margin-bottom:10px"></p>
+      <div id="ledgerList"></div>
+    </div>
+  </main>
+</div>
+
+<!-- ADD / EDIT ACCOUNT MODAL -->
+<div class="modal-bg" id="formModalBg">
+  <div class="modal">
+    <h2 id="formTitle">New Account</h2>
+    <form id="accountForm">
+      <label>Account Name *</label><input id="f_name" required placeholder="e.g. Cash Drawer, Meezan Bank, JazzCash" />
+      <div class="grid2">
+        <div><label>Type</label><select id="f_type"><option value="Cash">💵 Cash</option><option value="Bank">🏦 Bank</option><option value="Wallet">📱 Wallet (JazzCash / Easypaisa)</option></select></div>
+        <div><label>Opening Balance (Rs)</label><input id="f_opening" type="number" min="0" step="0.01" value="0" /></div>
+      </div>
+      <label>Account No / Note (optional)</label><input id="f_note" placeholder="e.g. 0101-1234567" />
+      <p id="formError" style="color:#fda4af;font-size:13px;margin-top:10px;min-height:18px"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn" onclick="closeFormModal()">Cancel</button>
+        <button type="submit" class="btn primary" id="saveBtn">Save Account</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ADD MONEY / WITHDRAW MODAL -->
+<div class="modal-bg" id="txModalBg">
+  <div class="modal">
+    <h2 id="txTitle">Add Money</h2>
+    <form id="txForm">
+      <label>Account *</label><select id="tx_account" required></select>
+      <label>Amount (Rs) *</label><input id="tx_amount" type="number" min="0.01" step="0.01" required placeholder="0" />
+      <label>Note</label><input id="tx_note" placeholder="e.g. Owner investment, Personal withdrawal" />
+      <p id="txError" style="color:#fda4af;font-size:13px;margin-top:10px;min-height:18px"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn" onclick="closeTxModal()">Cancel</button>
+        <button type="submit" class="btn primary" id="txSaveBtn">Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- TRANSFER MODAL -->
+<div class="modal-bg" id="transferModalBg">
+  <div class="modal">
+    <h2>🔄 Transfer Between Accounts</h2>
+    <form id="transferForm">
+      <label>From Account *</label><select id="tr_from" required></select>
+      <label>To Account *</label><select id="tr_to" required></select>
+      <label>Amount (Rs) *</label><input id="tr_amount" type="number" min="0.01" step="0.01" required placeholder="0" />
+      <label>Note</label><input id="tr_note" placeholder="e.g. Cash to Bank deposit" />
+      <p id="trError" style="color:#fda4af;font-size:13px;margin-top:10px;min-height:18px"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn" onclick="closeTransferModal()">Cancel</button>
+        <button type="submit" class="btn primary" id="trSaveBtn">Transfer</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  let accounts = [], transactions = [], expenses = [];
+  let currentUser = null, isSupabase = false, editingId = null, selectedId = null, txType = 'INCOME';
+  const A_KEY='mstech_demo_accounts', T_KEY='mstech_demo_account_tx', E_KEY='mstech_demo_expenses';
+
+  function loadDemo(key, fb){ try{ const v=JSON.parse(localStorage.getItem(key)||'null'); if(Array.isArray(v)) return v; }catch(e){} return fb; }
+  function saveDemo(key,v){ try{ localStorage.setItem(key, JSON.stringify(v)); }catch(e){} }
+  function fmt(n){ return 'Rs ' + Number(n||0).toLocaleString('en-PK'); }
+  function escapeHtml(s){ return String(s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function todayStr(){ return new Date().toISOString().slice(0,10); }
+
+  async function loadAll(){
+    if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+      const user = await mstechGetUser();
+      if (user) {
+        isSupabase = true; currentUser = user;
+        const [aRes, tRes, eRes] = await Promise.all([
+          supabaseClient.from('accounts').select('*').order('name'),
+          supabaseClient.from('account_transactions').select('*').order('created_at',{ascending:false}).limit(100),
+          supabaseClient.from('expenses').select('*').order('expense_date',{ascending:false}).limit(100)
+        ]);
+        if(!aRes.error) accounts = aRes.data || [];
+        if(!tRes.error) transactions = tRes.data || [];
+        if(!eRes.error) expenses = eRes.data || [];
+        document.getElementById('modeText').textContent = '✅ Connected to Supabase — Real Data';
+        renderAll(); return;
+      }
+    }
+    isSupabase = false;
+    document.getElementById('modeText').textContent = '⚠️ Demo Mode — Supabase keys set karne par Real Data aayega';
+    accounts = loadDemo(A_KEY, [
+      { id:'a1', name:'Cash Drawer', type:'Cash', balance: 50000, note:'' },
+      { id:'a2', name:'Bank — Meezan', type:'Bank', balance: 150000, note:'0101-1234567' }
+    ]);
+    transactions = loadDemo(T_KEY, []);
+    expenses = loadDemo(E_KEY, []);
+    renderAll();
+  }
+
+  function accountName(id){
+    const a = accounts.find(x=> String(x.id)===String(id));
+    return a ? a.name : '—';
+  }
+
+  function renderAll(){
+    const total = accounts.reduce((s,a)=> s+Number(a.balance||0),0);
+    const cash = accounts.filter(a=> a.type==='Cash').reduce((s,a)=> s+Number(a.balance||0),0);
+    const bank = accounts.filter(a=> a.type!=='Cash').reduce((s,a)=> s+Number(a.balance||0),0);
+    document.getElementById('stTotal').textContent = fmt(total);
+    document.getElementById('stCash').textContent = fmt(cash);
+    document.getElementById('stBank').textContent = fmt(bank);
+
+    const grid = document.getElementById('accGrid');
+    document.getElementById('accEmpty').style.display = accounts.length ? 'none':'block';
+    grid.innerHTML = accounts.map(a=>{
+      return '<div class="acc-card '+(String(selectedId)===String(a.id)?'active':'')+'" onclick="selectAccount(\''+a.id+'\')">' +
+      '<div style="display:flex;justify-content:space-between;align-items:start"><b>'+escapeHtml(a.name)+'</b><span class="type">'+escapeHtml(a.type)+'</span></div>' +
+      '<div style="font-size:12px;color:#94a3b8;margin-top:4px">'+escapeHtml(a.note||'No account no')+'</div>' +
+      '<div style="font-size:22px;font-weight:800;margin-top:10px">'+fmt(a.balance)+'</div>' +
+      '<div style="margin-top:12px;display:flex;gap:6px" onclick="event.stopPropagation()"><button class="btn small" onclick="editAccount(\''+a.id+'\')">✏️ Edit</button> <button class="btn small danger" onclick="deleteAccount(\''+a.id+'\')">🗑️</button></div></div>';
+    }).join('');
+
+    renderLedger();
+  }
+
+  function selectAccount(id){
+    selectedId = id;
+    renderAll();
+  }
+
+  function renderLedger(){
+    const title = document.getElementById('ledgerTitle');
+    const sub = document.getElementById('ledgerSub');
+    const listEl = document.getElementById('ledgerList');
+    if(!selectedId){
+      title.textContent = 'Select an account to see its ledger';
+      sub.textContent = '';
+      listEl.innerHTML = '<p style="color:#94a3b8">Kisi account card par click karein.</p>';
+      return;
+    }
+    const acc = accounts.find(x=> String(x.id)===String(selectedId));
+    if(!acc){ selectedId=null; renderAll(); return; }
+    title.textContent = acc.name + ' — Ledger';
+    sub.textContent = acc.type + (acc.note ? ' • ' + acc.note : '') + ' • Current Balance: ' + fmt(acc.balance);
+
+    // Transactions + Expenses (is account ke) mix karo
+    let rows = [];
+    transactions.filter(t=> String(t.account_id)===String(selectedId)).forEach(t=>{
+      rows.push({ date: t.tx_date || t.created_at || '', label: t.note || t.tx_type, type: t.tx_type, amount: Number(t.amount||0) });
+    });
+    expenses.filter(e=> String(e.account_id)===String(selectedId)).forEach(e=>{
+      rows.push({ date: e.expense_date || '', label: 'Expense — ' + (e.title||''), type: 'EXPENSE', amount: Number(e.amount||0) });
+    });
+    // Transfer bhi transactions me hi hain (TRANSFER_OUT / TRANSFER_IN)
+    rows.sort((a,b)=> String(b.date).localeCompare(String(a.date)));
+    listEl.innerHTML = rows.length ? rows.map(r=>{
+      const isIn = (r.type==='INCOME' || r.type==='TRANSFER_IN');
+      const amt = isIn ? '+ '+fmt(r.amount) : '− '+fmt(r.amount);
+      const col = isIn ? '#86efac' : '#fda4af';
+      return '<div class="tx-row"><span>'+escapeHtml(r.label)+'<div style="color:#94a3b8;font-size:12px">'+String(r.date).slice(0,10)+' • '+escapeHtml(r.type)+'</div></span><b style="color:'+col+'">'+amt+'</b></div>';
+    }).join('') : '<p style="color:#94a3b8">Is account ki koi transaction nahi hai.</p>';
+  }
+
+  // ===== Add / Edit Account =====
+  function openAddModal(){
+    editingId = null;
+    document.getElementById('formTitle').textContent = 'New Account';
+    document.getElementById('accountForm').reset();
+    document.getElementById('f_opening').value = 0;
+    document.getElementById('formError').textContent = '';
+    document.getElementById('formModalBg').classList.add('show');
+  }
+  function closeFormModal(){ document.getElementById('formModalBg').classList.remove('show'); }
+  document.getElementById('formModalBg').addEventListener('click', e=>{ if(e.target.id==='formModalBg') closeFormModal(); });
+
+  function editAccount(id){
+    const a = accounts.find(x=> String(x.id)===String(id)); if(!a) return;
+    editingId = a.id;
+    document.getElementById('formTitle').textContent = 'Edit Account';
+    document.getElementById('f_name').value = a.name||'';
+    document.getElementById('f_type').value = a.type||'Cash';
+    // Opening edit karne se balance change nahi karenge — sirf naam/type/note edit hoga
+    document.getElementById('f_opening').value = a.balance||0;
+    document.getElementById('f_opening').disabled = true;
+    document.getElementById('f_note').value = a.note||'';
+    document.getElementById('formModalBg').classList.add('show');
+  }
+
+  document.getElementById('accountForm').addEventListener('submit', async function(e){
+    e.preventDefault();
+    const name = document.getElementById('f_name').value.trim();
+    if(!name){ document.getElementById('formError').textContent='Name zaroori hai.'; return; }
+    const payload = { name, type: document.getElementById('f_type').value, note: document.getElementById('f_note').value.trim() };
+    const opening = Number(document.getElementById('f_opening').value||0);
+    const btn = document.getElementById('saveBtn'); btn.disabled=true; btn.textContent='Saving…';
+    try{
+      if(isSupabase && currentUser){
+        if(editingId){
+          const { error } = await supabaseClient.from('accounts').update(payload).eq('id', editingId);
+          if(error) throw error;
+        } else {
+          const { error } = await supabaseClient.from('accounts').insert({ owner_id: currentUser.id, ...payload, balance: opening });
+          if(error) throw error;
+          if(opening>0) await supabaseClient.from('account_transactions').insert({ owner_id: currentUser.id, account_id: null, tx_type:'INCOME', amount: opening, tx_date: todayStr(), note:'Opening Balance — '+name });
+        }
+        await loadAll();
+      } else {
+        if(editingId){
+          const i = accounts.findIndex(x=> String(x.id)===String(editingId));
+          if(i>=0) accounts[i] = { ...accounts[i], ...payload };
+        } else {
+          const newAcc = { id:'a'+Date.now(), ...payload, balance: opening };
+          accounts.unshift(newAcc);
+          if(opening>0) transactions.unshift({ id:'t'+Date.now(), account_id: newAcc.id, tx_type:'INCOME', amount: opening, tx_date: todayStr(), note:'Opening Balance' });
+          saveDemo(T_KEY, transactions);
+        }
+        saveDemo(A_KEY, accounts); renderAll();
+      }
+      document.getElementById('f_opening').disabled = false;
+      closeFormModal();
+      if(typeof mstechToast==='function') mstechToast('✅ Account saved!');
+    } catch(err){ document.getElementById('formError').textContent='Error: '+(err.message||err); }
+    finally{ btn.disabled=false; btn.textContent='Save Account'; }
+  });
+
+  async function deleteAccount(id){
+    const a = accounts.find(x=> String(x.id)===String(id)); if(!a) return;
+    if(Number(a.balance||0) !== 0){
+      if(!confirm('Is account me balance '+fmt(a.balance)+' hai.\nPhir bhi delete karna hai? Balance ka record nahi rahega.')) return;
+    } else if(!confirm('Kya "'+a.name+'" ko delete karna hai?')) return;
+    if(isSupabase && currentUser){
+      const { error } = await supabaseClient.from('accounts').delete().eq('id', id);
+      if(error){ alert('Error: '+error.message); return; }
+      await loadAll();
+    } else {
+      accounts = accounts.filter(x=> String(x.id)!==String(id));
+      transactions = transactions.filter(t=> String(t.account_id)!==String(id));
+      saveDemo(A_KEY, accounts); saveDemo(T_KEY, transactions);
+      if(selectedId===id) selectedId = null;
+      renderAll();
+    }
+    if(typeof mstechToast==='function') mstechToast('🗑️ Account deleted');
+  }
+
+  // ===== Add Money / Withdraw =====
+  function openTxModal(type){
+    txType = type;
+    document.getElementById('txTitle').textContent = type==='INCOME' ? '+ Add Money' : '− Withdraw Money';
+    const sel = document.getElementById('tx_account');
+    sel.innerHTML = accounts.map(a=> '<option value="'+a.id+'">'+escapeHtml(a.name)+' — '+fmt(a.balance)+'</option>').join('');
+    if(selectedId) sel.value = selectedId;
+    document.getElementById('tx_amount').value = '';
+    document.getElementById('tx_note').value = '';
+    document.getElementById('txError').textContent = '';
+    document.getElementById('txModalBg').classList.add('show');
+  }
+  function closeTxModal(){ document.getElementById('txModalBg').classList.remove('show'); }
+  document.getElementById('txModalBg').addEventListener('click', e=>{ if(e.target.id==='txModalBg') closeTxModal(); });
+
+  document.getElementById('txForm').addEventListener('submit', async function(e){
+    e.preventDefault();
+    const accountId = document.getElementById('tx_account').value;
+    const amount = Number(document.getElementById('tx_amount').value||0);
+    const note = document.getElementById('tx_note').value.trim() || (txType==='INCOME' ? 'Cash In' : 'Cash Out');
+    if(!accountId){ document.getElementById('txError').textContent='Account select karein.'; return; }
+    if(!amount || amount<=0){ document.getElementById('txError').textContent='Valid amount likhein.'; return; }
+    const acc = accounts.find(x=> String(x.id)===String(accountId));
+    if(txType==='EXPENSE' && amount > Number(acc.balance||0)){ document.getElementById('txError').textContent='Balance kam hai. Available: '+fmt(acc.balance); return; }
+    const delta = txType==='INCOME' ? amount : -amount;
+    const newBal = Number(acc.balance||0) + delta;
+    try{
+      if(isSupabase && currentUser){
+        await supabaseClient.from('accounts').update({ balance: newBal }).eq('id', accountId);
+        const { error } = await supabaseClient.from('account_transactions').insert({ owner_id: currentUser.id, account_id: accountId, tx_type: txType, amount, tx_date: todayStr(), note });
+        if(error) throw error;
+        await loadAll();
+      } else {
+        acc.balance = newBal;
+        transactions.unshift({ id:'t'+Date.now(), account_id: accountId, tx_type: txType, amount, tx_date: todayStr(), note });
+        saveDemo(A_KEY, accounts); saveDemo(T_KEY, transactions); renderAll();
+      }
+      closeTxModal();
+      if(typeof mstechToast==='function') mstechToast(txType==='INCOME' ? '✅ Money added!' : '✅ Withdrawal done!');
+    } catch(err){ document.getElementById('txError').textContent='Error: '+(err.message||err); }
+  });
+
+  // ===== Transfer =====
+  function openTransferModal(){
+    if(accounts.length < 2){ alert('Transfer ke liye kam se kam 2 accounts chahiye. Pehle doosra account banao.'); return; }
+    const from = document.getElementById('tr_from');
+    const to = document.getElementById('tr_to');
+    const opts = accounts.map(a=> '<option value="'+a.id+'">'+escapeHtml(a.name)+' — '+fmt(a.balance)+'</option>').join('');
+    from.innerHTML = opts; to.innerHTML = opts;
+    if(accounts.length>1) to.value = accounts[1].id;
+    if(selectedId) from.value = selectedId;
+    document.getElementById('tr_amount').value = '';
+    document.getElementById('tr_note').value = '';
+    document.getElementById('trError').textContent = '';
+    document.getElementById('transferModalBg').classList.add('show');
+  }
+  function closeTransferModal(){ document.getElementById('transferModalBg').classList.remove('show'); }
+  document.getElementById('transferModalBg').addEventListener('click', e=>{ if(e.target.id==='transferModalBg') closeTransferModal(); });
+
+  document.getElementById('transferForm').addEventListener('submit', async function(e){
+    e.preventDefault();
+    const fromId = document.getElementById('tr_from').value;
+    const toId = document.getElementById('tr_to').value;
+    const amount = Number(document.getElementById('tr_amount').value||0);
+    const note = document.getElementById('tr_note').value.trim() || ('Transfer: '+accountName(fromId)+' → '+accountName(toId));
+    if(fromId===toId){ document.getElementById('trError').textContent='From aur To account alag hone chahiye.'; return; }
+    if(!amount || amount<=0){ document.getElementById('trError').textContent='Valid amount likhein.'; return; }
+    const fromAcc = accounts.find(x=> String(x.id)===String(fromId));
+    const toAcc = accounts.find(x=> String(x.id)===String(toId));
+    if(amount > Number(fromAcc.balance||0)){ document.getElementById('trError').textContent='From account me balance kam hai. Available: '+fmt(fromAcc.balance); return; }
+    const btn = document.getElementById('trSaveBtn'); btn.disabled=true; btn.textContent='Transferring…';
+    try{
+      if(isSupabase && currentUser){
+        await supabaseClient.from('accounts').update({ balance: Number(fromAcc.balance)-amount }).eq('id', fromId);
+        await supabaseClient.from('accounts').update({ balance: Number(toAcc.balance)+amount }).eq('id', toId);
+        await supabaseClient.from('account_transactions').insert([
+          { owner_id: currentUser.id, account_id: fromId, tx_type:'TRANSFER_OUT', amount, tx_date: todayStr(), note: note + ' → ' + toAcc.name },
+          { owner_id: currentUser.id, account_id: toId, tx_type:'TRANSFER_IN', amount, tx_date: todayStr(), note: note + ' ← ' + fromAcc.name }
+        ]);
+        await loadAll();
+      } else {
+        fromAcc.balance = Number(fromAcc.balance)-amount;
+        toAcc.balance = Number(toAcc.balance)+amount;
+        const ts = Date.now();
+        transactions.unshift({ id:'t'+ts+'a', account_id: fromId, tx_type:'TRANSFER_OUT', amount, tx_date: todayStr(), note: note + ' → ' + toAcc.name });
+        transactions.unshift({ id:'t'+ts+'b', account_id: toId, tx_type:'TRANSFER_IN', amount, tx_date: todayStr(), note: note + ' ← ' + fromAcc.name });
+        saveDemo(A_KEY, accounts); saveDemo(T_KEY, transactions); renderAll();
+      }
+      closeTransferModal();
+      if(typeof mstechToast==='function') mstechToast('✅ Transfer done! '+fmt(amount));
+    } catch(err){ document.getElementById('trError').textContent='Error: '+(err.message||err); }
+    finally{ btn.disabled=false; btn.textContent='Transfer'; }
+  });
+
+  loadAll();
+</script>
+</body>
+</html>
