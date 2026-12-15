@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<!-- ============================================================
+  MS.TECH Universal ERP
+  File 11: settings.html — Settings & Business Profile
+  Step 12: Settings
+  Features:
+  - Business Profile (Shop Name, Phone, Address, Email)
+  - Receipt Settings (Footer Text, Paper Size, Show Logo)
+  - Currency / Tax / Low Stock Alert / Invoice Prefix
+  - Backup & Restore (Full Data JSON Export / Import)
+  - Danger Zone: Clear Demo Data, Reset Settings
+  Data: localStorage > mstech_settings (har page se use hoga)
+  + Supabase > settings table (agar connected hai)
+  Note: Ye settings sales.html ke receipt aur baqi pages
+  me dikhayi jayengi (receipt me shop name/address).
+============================================================ -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Settings — MS.TECH Universal ERP</title>
+  <link rel="stylesheet" href="assets/css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script src="js/shop-context.js"></script>
+
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+    body{background:#0b1220;color:#fff;min-height:100vh}
+    a{color:inherit;text-decoration:none}
+    .layout{display:flex;min-height:100vh}
+    .sidebar{width:250px;flex-shrink:0;background:rgba(255,255,255,.06);border-right:1px solid rgba(255,255,255,.12);padding:20px 14px;position:sticky;top:0;height:100vh}
+    .brand{font-weight:900;font-size:22px;padding:4px 10px 14px}.brand span{color:#38bdf8}
+    .brand small{display:block;font-size:10px;letter-spacing:2px;color:#94a3b8;margin-top:2px}
+    .nav-item{display:flex;gap:10px;padding:11px 12px;border-radius:11px;color:#cbd5e1;font-size:14px}
+    .nav-item:hover{background:rgba(255,255,255,.08)}.nav-item.active{background:#0284c7;color:#fff;font-weight:600}
+    .main{flex:1;padding:22px;min-width:0;max-width:900px}
+    .topbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+    .topbar h1{font-size:24px}.topbar p{color:#94a3b8;font-size:13px}
+    .btn{padding:10px 16px;border-radius:11px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;cursor:pointer;font-size:13.5px}
+    .btn.primary{background:#0284c7;border-color:#0284c7;font-weight:600}
+    .btn.green{background:rgba(34,197,94,.18);border-color:rgba(34,197,94,.4);color:#86efac}
+    .btn.danger{background:rgba(244,63,94,.18);border-color:rgba(244,63,94,.4);color:#fda4af}
+    .btn.small{padding:7px 11px;font-size:12.5px}
+    input,select,textarea{padding:11px 12px;border-radius:11px;border:1px solid #334155;background:#1e293b;color:#fff;outline:none;font-size:14px;width:100%}
+    input:focus,select:focus,textarea:focus{border-color:#38bdf8}
+    label{display:block;font-size:13px;color:#cbd5e1;margin:12px 0 6px}
+    .panel{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:18px;margin-bottom:14px}
+    .panel h3{font-size:17px;margin-bottom:4px}
+    .panel p.desc{color:#94a3b8;font-size:13px;margin-bottom:8px}
+    .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+    .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+    .toggle-row{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:14px}
+    .toggle-row input{width:auto;accent-color:#0284c7;transform:scale(1.3)}
+    .logo-preview{width:90px;height:90px;border-radius:14px;background:rgba(255,255,255,.08);border:1px dashed rgba(255,255,255,.3);display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:12px;color:#94a3b8;text-align:center}
+    .logo-preview img{width:100%;height:100%;object-fit:cover}
+    .receipt-preview{background:#fff;color:#111;border-radius:12px;padding:16px;font-family:'Courier New',monospace;font-size:13px;line-height:1.5;max-width:380px;margin-top:12px}
+    .receipt-preview hr{border:0;border-top:1px dashed #999;margin:8px 0}
+    .danger-box{background:rgba(244,63,94,.08);border:1px solid rgba(244,63,94,.35);border-radius:14px;padding:14px;margin-top:10px}
+    @media(max-width:900px){.sidebar{display:none}.grid2{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">MS.<span>TECH</span><small>UNIVERSAL ERP</small></div>
+    <a class="nav-item" href="dashboard.html">📊 Dashboard</a>
+    <a class="nav-item" href="inventory.html">📦 Inventory</a>
+    <a class="nav-item" href="purchases.html">🛒 Purchases</a>
+    <a class="nav-item" href="sales.html">🧾 Sales / POS</a>
+    <a class="nav-item" href="customers.html">👥 Customers</a>
+    <a class="nav-item" href="suppliers.html">🏭 Suppliers</a>
+    <a class="nav-item" href="expenses.html">💸 Expenses</a>
+    <a class="nav-item" href="accounts.html">🏦 Accounts</a>
+    <a class="nav-item" href="reports.html">📈 Reports</a>
+    <a class="nav-item active" href="settings.html">⚙️ Settings</a>
+    <div style="margin-top:20px;border-top:1px solid rgba(255,255,255,.12);padding-top:14px">
+      <button class="btn" style="width:100%" onclick="window.location.href='dashboard.html'">← Back to Dashboard</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div><h1>⚙️ Settings</h1><p id="modeText">Loading…</p></div>
+    </div>
+
+    <!-- ===== 1. BUSINESS PROFILE ===== -->
+    <div class="panel">
+      <h3>🏪 Business Profile</h3>
+      <p class="desc">Ye naam, phone aur address receipt, invoice aur dashboard par nazar aayega.</p>
+      <div style="display:flex;gap:14px;align-items:start;flex-wrap:wrap">
+        <div>
+          <div class="logo-preview" id="logoPreview">No Logo</div>
+          <label style="margin-top:8px">Shop Logo (optional)</label>
+          <input type="file" id="logoInput" accept="image/*" onchange="onLogoChange(event)" />
+          <button class="btn small" style="margin-top:8px" onclick="removeLogo()">Remove Logo</button>
+        </div>
+        <div style="flex:1;min-width:260px">
+          <label>Shop / Business Name *</label><input id="s_shop_name" placeholder="e.g. BM Mobile Zone" />
+          <label>Business Type</label>
+          <select id="s_business_type">
+            <option value="Mobile Shop">Mobile Shop</option>
+            <option value="Pharmacy / Medical Store">Pharmacy / Medical Store</option>
+            <option value="Restaurant / Cafe">Restaurant / Cafe</option>
+            <option value="Grocery">Grocery</option>
+            <option value="Garments / Clothing">Garments / Clothing</option>
+            <option value="Electronics">Electronics</option>
+            <option value="Cosmetics">Cosmetics</option>
+            <option value="Hardware">Hardware</option>
+            <option value="General Store">General Store</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid2">
+        <div><label>Phone</label><input id="s_phone" placeholder="03xx-xxxxxxx" /></div>
+        <div><label>Email</label><input id="s_email" type="email" placeholder="optional" /></div>
+      </div>
+      <label>Shop Address</label><input id="s_address" placeholder="e.g. Hall Road, Lahore" />
+      <label>Owner Name</label><input id="s_owner" placeholder="e.g. Muhammad ..." />
+    </div>
+
+    <!-- ===== 2. RECEIPT & INVOICE ===== -->
+    <div class="panel">
+      <h3>🧾 Receipt & Invoice Settings</h3>
+      <p class="desc">Receipt ka size aur footer text yahan se set karo. Preview neeche live update hoga.</p>
+      <div class="grid2">
+        <div><label>Receipt Paper Size</label>
+          <select id="s_paper" onchange="updateReceiptPreview()">
+            <option value="58mm">Thermal 58mm (Chhota Printer)</option>
+            <option value="80mm">Thermal 80mm (Bara Printer)</option>
+            <option value="A4">A4 (Full Page)</option>
+          </select>
+        </div>
+        <div><label>Invoice Prefix</label><input id="s_invoice_prefix" placeholder="INV-" maxlength="6" /></div>
+      </div>
+      <label>Receipt Footer Text</label><input id="s_receipt_footer" placeholder="e.g. Thank you for shopping with us!" oninput="updateReceiptPreview()" />
+      <div class="toggle-row"><span>Receipt par Shop Address dikhao</span><input type="checkbox" id="s_show_address" checked /></div>
+      <div class="toggle-row"><span>Receipt par Phone dikhao</span><input type="checkbox" id="s_show_phone" checked /></div>
+      <div class="toggle-row"><span>Receipt par Logo dikhao</span><input type="checkbox" id="s_show_logo" /></div>
+
+      <div class="receipt-preview" id="receiptPreview"></div>
+    </div>
+
+    <!-- ===== 3. BUSINESS RULES ===== -->
+    <div class="panel">
+      <h3>📏 Business Rules</h3>
+      <p class="desc">Ye rules POS aur Inventory me lagu honge.</p>
+      <div class="grid2">
+        <div><label>Currency</label>
+          <select id="s_currency"><option value="Rs">Rs — Pakistani Rupee</option><option value="$">$ — Dollar</option><option value="€">€ — Euro</option><option value="£">£ — Pound</option></select>
+        </div>
+        <div><label>Default Tax % (POS par auto)</label><input id="s_tax" type="number" min="0" max="100" step="0.01" value="0" /></div>
+        <div><label>Default Discount % (POS par auto)</label><input id="s_discount" type="number" min="0" max="100" step="0.01" value="0" /></div>
+        <div><label>Low Stock Alert — is se kam stock par warning</label><input id="s_low_stock" type="number" min="0" step="1" value="10" /></div>
+      </div>
+      <div class="toggle-row"><span>Sale par stock se zyada qty block karo (Negative Stock rokna)</span><input type="checkbox" id="s_block_negative" checked /></div>
+      <div class="toggle-row"><span>Purchase price se kam par sale block karo</span><input type="checkbox" id="s_block_below_cost" /></div>
+    </div>
+
+    <!-- ===== 4. SUPABASE / CONNECTION ===== -->
+    <div class="panel">
+      <h3>☁️ Supabase Connection</h3>
+      <p class="desc">Real Data ke liye apni Supabase keys yahan daalo. Ye sirf is browser me save hongi.</p>
+      <label>Supabase Project URL</label><input id="s_supabase_url" placeholder="https://xyzcompany.supabase.co" />
+      <label>Supabase Anon Public Key</label><input id="s_supabase_key" placeholder="eyJhbGciOi..." />
+      <p style="color:#94a3b8;font-size:12.5px;margin-top:8px">Keys kahan se milengi? Supabase Dashboard → Project Settings → API → Project URL + anon public key. Anon key public hoti hai, secret key kabhi yahan mat daalo.</p>
+      <div class="row">
+        <button class="btn primary" onclick="saveSupabaseKeys()">Save Keys</button>
+        <button class="btn" onclick="testSupabase()">Test Connection</button>
+        <button class="btn danger" onclick="clearSupabaseKeys()">Clear Keys</button>
+      </div>
+      <p id="supabaseStatus" style="font-size:13px;margin-top:10px;min-height:18px"></p>
+    </div>
+
+    <!-- ===== 5. BACKUP & RESTORE ===== -->
+    <div class="panel">
+      <h3>💾 Backup & Restore</h3>
+      <p class="desc">Demo Mode ka poora data (products, sales, purchases, customers, suppliers, expenses, accounts + settings) ek JSON file me save hota hai. Restore se wapas aa jayega.</p>
+      <div class="row">
+        <button class="btn green" onclick="exportBackup()">⬇ Download Backup (JSON)</button>
+        <label class="btn" style="cursor:pointer">📂 Restore Backup<input type="file" id="restoreInput" accept=".json" onchange="importBackup(event)" style="display:none" /></label>
+      </div>
+      <p id="backupInfo" style="color:#94a3b8;font-size:13px;margin-top:10px"></p>
+      <p style="color:#94a3b8;font-size:12.5px;margin-top:6px">Note: Supabase (Real Data) ka backup Supabase Dashboard → Database → Backups se hota hai. Ye backup sirf Demo Mode (localStorage) ke liye hai.</p>
+    </div>
+
+    <!-- ===== 6. DANGER ZONE ===== -->
+    <div class="panel">
+      <h3 style="color:#fda4af">⚠️ Danger Zone</h3>
+      <p class="desc">Ye actions wapas nahi honge. Pehle Backup le lo.</p>
+      <div class="danger-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+          <div><b>Clear Demo Data</b><div style="color:#94a3b8;font-size:13px">Demo Mode ka saara data delete ho jayega. Supabase ka data delete nahi hoga.</div></div>
+          <button class="btn danger" onclick="clearDemoData()">Clear Demo Data</button>
+        </div>
+      </div>
+      <div class="danger-box" style="margin-top:10px">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+          <div><b>Reset Settings to Default</b><div style="color:#94a3b8;font-size:13px">Shop name, receipt, rules sab default par aa jayenge.</div></div>
+          <button class="btn danger" onclick="resetSettings()">Reset Settings</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="row" style="position:sticky;bottom:16px;background:rgba(11,18,32,.9);padding:12px;border-radius:14px;border:1px solid rgba(255,255,255,.15)">
+      <button class="btn primary" style="flex:1;padding:14px;font-size:15px;font-weight:700" onclick="saveSettings()">💾 Save All Settings</button>
+      <button class="btn" onclick="loadSettings()">↺ Reload</button>
+    </div>
+    <p id="saveMsg" style="font-size:13px;margin-top:10px;min-height:18px;color:#86efac"></p>
+  </main>
+</div>
+
+<script>
+  // ============================================================
+  // SETTINGS LOGIC
+  // Settings key: mstech_settings
+  // Baqi pages isko is tarah parh sakte hain:
+  //   const s = JSON.parse(localStorage.getItem('mstech_settings')||'{}');
+  // ============================================================
+  const SET_KEY = 'mstech_settings';
+  const DEMO_KEYS = ['mstech_demo_products','mstech_demo_purchases','mstech_demo_sales','mstech_demo_customers','mstech_demo_suppliers','mstech_demo_expenses','mstech_demo_accounts','mstech_demo_account_tx','mstech_demo_sale_payments','mstech_demo_purchase_payments'];
+
+  const DEFAULTS = {
+    shop_name:'MS.TECH Store', business_type:'Mobile Shop', phone:'0300-1234567', email:'', address:'Hall Road, Lahore', owner:'',
+    paper:'80mm', invoice_prefix:'INV-', receipt_footer:'Thank you for shopping with us! Software by MS.TECH',
+    show_address:true, show_phone:true, show_logo:false, logo:'',
+    currency:'Rs', tax:0, discount:0, low_stock:10, block_negative:true, block_below_cost:false,
+    supabase_url:'', supabase_key:''
+  };
+
+  function getSettings(){
+    try{ const s = JSON.parse(localStorage.getItem(SET_KEY)||'{}'); return { ...DEFAULTS, ...s }; }catch(e){ return { ...DEFAULTS }; }
+  }
+  function saveToStorage(s){ try{ localStorage.setItem(SET_KEY, JSON.stringify(s)); }catch(e){} }
+
+  function loadSettings(){
+    const s = getSettings();
+    document.getElementById('s_shop_name').value = s.shop_name;
+    document.getElementById('s_business_type').value = s.business_type;
+    document.getElementById('s_phone').value = s.phone;
+    document.getElementById('s_email').value = s.email;
+    document.getElementById('s_address').value = s.address;
+    document.getElementById('s_owner').value = s.owner;
+    document.getElementById('s_paper').value = s.paper;
+    document.getElementById('s_invoice_prefix').value = s.invoice_prefix;
+    document.getElementById('s_receipt_footer').value = s.receipt_footer;
+    document.getElementById('s_show_address').checked = !!s.show_address;
+    document.getElementById('s_show_phone').checked = !!s.show_phone;
+    document.getElementById('s_show_logo').checked = !!s.show_logo;
+    document.getElementById('s_currency').value = s.currency;
+    document.getElementById('s_tax').value = s.tax;
+    document.getElementById('s_discount').value = s.discount;
+    document.getElementById('s_low_stock').value = s.low_stock;
+    document.getElementById('s_block_negative').checked = !!s.block_negative;
+    document.getElementById('s_block_below_cost').checked = !!s.block_below_cost;
+    document.getElementById('s_supabase_url').value = s.supabase_url || '';
+    document.getElementById('s_supabase_key').value = s.supabase_key || '';
+    // Logo preview
+    const lp = document.getElementById('logoPreview');
+    lp.innerHTML = s.logo ? '<img src="'+s.logo+'" />' : 'No Logo';
+    updateReceiptPreview();
+    updateBackupInfo();
+    // Mode text
+    if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+      document.getElementById('modeText').textContent = '✅ Supabase connected — Settings Supabase + Local dono me save hongi';
+    } else {
+      document.getElementById('modeText').textContent = '⚠️ Demo Mode — Settings is browser me save hongi';
+    }
+  }
+
+  function updateReceiptPreview(){
+    const name = document.getElementById('s_shop_name').value || 'MS.TECH Store';
+    const addr = document.getElementById('s_address').value || '';
+    const phone = document.getElementById('s_phone').value || '';
+    const footer = document.getElementById('s_receipt_footer').value || '';
+    const paper = document.getElementById('s_paper').value || '80mm';
+    const showAddr = document.getElementById('s_show_address').checked;
+    const showPhone = document.getElementById('s_show_phone').checked;
+    document.getElementById('receiptPreview').innerHTML =
+      '<div style="text-align:center"><b style="font-size:17px">'+escapeHtml(name)+'</b><br>' +
+      (showAddr && addr ? escapeHtml(addr)+'<br>' : '') +
+      (showPhone && phone ? escapeHtml(phone)+'<br>' : '') +
+      'Paper: '+paper+'</div><hr>' +
+      'Invoice: INV-1001<br>Date: '+new Date().toISOString().slice(0,10)+'<br>Customer: Walk-in Customer<hr>' +
+      'iPhone Cable — 1 x Rs 850<br><b>Grand Total: Rs 850</b><hr>' +
+      '<div style="text-align:center">'+escapeHtml(footer)+'</div>';
+  }
+
+  function onLogoChange(e){
+    const file = e.target.files[0];
+    if(!file) return;
+    if(file.size > 500*1024){ alert('Logo 500KB se chhota hona chahiye. Chhoti image select karein.'); return; }
+    const reader = new FileReader();
+    reader.onload = function(){
+      document.getElementById('logoPreview').innerHTML = '<img src="'+reader.result+'" />';
+      // Save me logo bhi save hoga (saveSettings me parha jayega)
+      document.getElementById('logoPreview').dataset.logo = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+  function removeLogo(){
+    document.getElementById('logoPreview').innerHTML = 'No Logo';
+    document.getElementById('logoPreview').dataset.logo = '';
+    document.getElementById('logoInput').value = '';
+  }
+  function escapeHtml(s){ return String(s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+  async function saveSettings(){
+    const prev = getSettings();
+    const logoEl = document.getElementById('logoPreview');
+    const logo = logoEl.dataset.logo !== undefined ? logoEl.dataset.logo : prev.logo;
+    const s = {
+      shop_name: document.getElementById('s_shop_name').value.trim() || 'MS.TECH Store',
+      business_type: document.getElementById('s_business_type').value,
+      phone: document.getElementById('s_phone').value.trim(),
+      email: document.getElementById('s_email').value.trim(),
+      address: document.getElementById('s_address').value.trim(),
+      owner: document.getElementById('s_owner').value.trim(),
+      paper: document.getElementById('s_paper').value,
+      invoice_prefix: document.getElementById('s_invoice_prefix').value.trim() || 'INV-',
+      receipt_footer: document.getElementById('s_receipt_footer').value.trim(),
+      show_address: document.getElementById('s_show_address').checked,
+      show_phone: document.getElementById('s_show_phone').checked,
+      show_logo: document.getElementById('s_show_logo').checked,
+      logo: logo || '',
+      currency: document.getElementById('s_currency').value,
+      tax: Number(document.getElementById('s_tax').value||0),
+      discount: Number(document.getElementById('s_discount').value||0),
+      low_stock: Number(document.getElementById('s_low_stock').value||10),
+      block_negative: document.getElementById('s_block_negative').checked,
+      block_below_cost: document.getElementById('s_block_below_cost').checked,
+      supabase_url: prev.supabase_url || '',
+      supabase_key: prev.supabase_key || ''
+    };
+    saveToStorage(s);
+    // Supabase me bhi save (agar connected hai aur settings table hai)
+    if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+      try{
+        const user = await mstechGetUser();
+        if(user){
+          // settings table me 1 row per user — upsert
+          const { error } = await supabaseClient.from('settings').upsert({ owner_id: user.id, data: s, updated_at: new Date().toISOString() }, { onConflict:'owner_id' });
+          if(error) console.warn('Supabase settings save:', error.message);
+        }
+      }catch(e){ console.warn(e); }
+    }
+    document.getElementById('saveMsg').textContent = '✅ Settings saved! Receipt aur baqi pages me yehi shop name / address nazar aayega.';
+    updateReceiptPreview();
+    if(typeof mstechToast==='function') mstechToast('✅ Settings saved!');
+  }
+
+  // ===== Supabase Keys =====
+  function saveSupabaseKeys(){
+    const url = document.getElementById('s_supabase_url').value.trim();
+    const key = document.getElementById('s_supabase_key').value.trim();
+    if(!url || !key){ document.getElementById('supabaseStatus').textContent='URL aur Key dono zaroori hain.'; document.getElementById('supabaseStatus').style.color='#fda4af'; return; }
+    if(!url.startsWith('https://') || !url.includes('.supabase.co')){ document.getElementById('supabaseStatus').textContent='URL sahi nahi lag rahi. Format: https://xyzcompany.supabase.co'; document.getElementById('supabaseStatus').style.color='#fda4af'; return; }
+    const s = getSettings();
+    s.supabase_url = url; s.supabase_key = key;
+    saveToStorage(s);
+    // config.js ke liye bhi — page reload par config.js inhe use karega agar wahan likha hai
+    // Yahan hum localStorage me save karte hain, aur js/config.js ko bhi update karna hoga (neeche note)
+    document.getElementById('supabaseStatus').textContent='✅ Keys saved! Ab page reload karo aur js/config.js me bhi yehi keys daalo taake har page par kaam karein.';
+    document.getElementById('supabaseStatus').style.color='#86efac';
+    alert('Keys save ho gayi!\n\nIMPORTANT: js/config.js file kholo aur wahan bhi SUPABASE_URL aur SUPABASE_ANON_KEY me yehi values daalo.\nPhir page reload karo.');
+  }
+  async function testSupabase(){
+    const url = document.getElementById('s_supabase_url').value.trim();
+    const key = document.getElementById('s_supabase_key').value.trim();
+    const el = document.getElementById('supabaseStatus');
+    if(!url || !key){ el.textContent='Pehle URL aur Key likhein.'; el.style.color='#fda4af'; return; }
+    el.textContent='Testing…'; el.style.color='#94a3b8';
+    try{
+      const res = await fetch(url + '/rest/v1/', { headers:{ apikey:key, Authorization:'Bearer '+key } });
+      if(res.ok || res.status===404){ el.textContent='✅ Connection OK! Supabase reachable hai.'; el.style.color='#86efac'; }
+      else { el.textContent='⚠️ Response: '+res.status+' — Key check karein.'; el.style.color='#fcd34d'; }
+    }catch(e){ el.textContent='❌ Connection fail: '+(e.message||e); el.style.color='#fda4af'; }
+  }
+  function clearSupabaseKeys(){
+    if(!confirm('Supabase keys clear karni hain? Is ke baad Demo Mode chalega.')) return;
+    const s = getSettings(); s.supabase_url=''; s.supabase_key='';
+    saveToStorage(s);
+    document.getElementById('s_supabase_url').value='';
+    document.getElementById('s_supabase_key').value='';
+    document.getElementById('supabaseStatus').textContent='Keys cleared. Demo Mode active.';
+    document.getElementById('supabaseStatus').style.color='#94a3b8';
+  }
+
+  // ===== Backup / Restore =====
+  function updateBackupInfo(){
+    let total = 0, count = 0;
+    DEMO_KEYS.forEach(k=>{
+      const v = localStorage.getItem(k);
+      if(v){ count++; try{ total += JSON.parse(v).length || 1; }catch(e){} }
+    });
+    document.getElementById('backupInfo').textContent = 'Demo data: ' + count + ' tables me data hai, approx ' + total + ' records. Settings alag se backup me aati hain.';
+  }
+  function exportBackup(){
+    const data = { exported_at: new Date().toISOString(), app:'MS.TECH Universal ERP', version:1, settings: getSettings(), tables:{} };
+    DEMO_KEYS.forEach(k=>{
+      try{ data.tables[k] = JSON.parse(localStorage.getItem(k)||'[]'); }catch(e){ data.tables[k]=[]; }
+    });
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type:'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'mstech-backup-' + new Date().toISOString().slice(0,10) + '.json';
+    a.click();
+    if(typeof mstechToast==='function') mstechToast('✅ Backup downloaded!');
+  }
+  function importBackup(e){
+    const file = e.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = function(){
+      try{
+        const data = JSON.parse(reader.result);
+        if(!data.tables && !data.settings){ alert('Ye valid MS.TECH backup file nahi lag rahi.'); return; }
+        if(!confirm('Restore karne se maujooda Demo Data OVERWRITE ho jayega. Continue karein?')) return;
+        if(data.settings) saveToStorage({ ...DEFAULTS, ...data.settings });
+        if(data.tables){
+          Object.keys(data.tables).forEach(k=>{
+            if(DEMO_KEYS.includes(k)) localStorage.setItem(k, JSON.stringify(data.tables[k]));
+          });
+        }
+        alert('✅ Backup restored! Page reload ho raha hai.');
+        location.reload();
+      }catch(err){ alert('Backup file parhne me error: '+err.message); }
+    };
+    reader.readAsText(file);
+  }
+
+  // ===== Danger Zone =====
+  function clearDemoData(){
+    if(!confirm('Kya Demo Data CLEAR karna hai?\n\nYe sirf is browser ka Demo Data delete karega.\nSupabase ka Real Data delete NAHI hoga.\n\nPehle Backup le liya hai?')) return;
+    if(!confirm('Pakka? Saara Demo Data delete ho jayega.')) return;
+    DEMO_KEYS.forEach(k=> localStorage.removeItem(k));
+    alert('✅ Demo Data cleared! Page reload ho raha hai.');
+    location.reload();
+  }
+  function resetSettings(){
+    if(!confirm('Settings ko Default par reset karna hai?')) return;
+    saveToStorage({ ...DEFAULTS });
+    loadSettings();
+    if(typeof mstechToast==='function') mstechToast('Settings reset to default.');
+  }
+
+  loadSettings();
+</script>
+</body>
+</html>
