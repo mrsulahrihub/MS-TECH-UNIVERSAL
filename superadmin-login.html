@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<!-- ============================================================
+  MS.TECH Universal ERP
+  File: superadmin-login.html — SuperAdmin Login (ALAG LOGIN)
+  Ye login normal staff login (login.html) se ALAG hai.
+  Sirf SuperAdmin hi is se SuperAdmin panel khol sakta hai.
+  Default Login (pehli dafa):
+    Username: superadmin
+    Password: Super@123
+  Password SuperAdmin ke andar se change ho jata hai
+  (superadmin.html > Change SuperAdmin Login Details).
+  Data: localStorage > mstech_superadmin_creds {username, password}
+        sessionStorage > mstech_superadmin_session = "1" (tab band = logout)
+============================================================ -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SuperAdmin Login — MS.TECH Universal ERP</title>
+  <link rel="stylesheet" href="assets/css/style.css" />
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+    body{background:#0b1220;color:#fff;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:18px}
+    .card{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:22px;padding:30px;width:100%;max-width:420px}
+    .brand{font-weight:900;font-size:26px;text-align:center}.brand span{color:#38bdf8}
+    .brand small{display:block;font-size:10px;letter-spacing:2px;color:#94a3b8;margin-top:2px}
+    .crown{font-size:42px;text-align:center;margin:6px 0}
+    h2{text-align:center;font-size:19px;margin:10px 0 4px}
+    p.sub{text-align:center;color:#94a3b8;font-size:13px;margin-bottom:16px}
+    label{display:block;font-size:13px;color:#cbd5e1;margin:12px 0 6px}
+    input{padding:12px;border-radius:11px;border:1px solid #334155;background:#1e293b;color:#fff;outline:none;font-size:14px;width:100%}
+    input:focus{border-color:#38bdf8}
+    .btn{width:100%;padding:13px;border-radius:11px;border:0;background:#0284c7;color:#fff;cursor:pointer;font-size:15px;font-weight:700;margin-top:16px}
+    .btn:disabled{opacity:.6}
+    .err{color:#fda4af;font-size:13px;min-height:18px;margin-top:10px;text-align:center}
+    .ok{color:#86efac;font-size:13px;min-height:18px;margin-top:10px;text-align:center}
+    .hint{background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:12px;font-size:13px;margin-top:16px;line-height:1.6}
+    .hint b{color:#7dd3fc}
+    .back{display:block;text-align:center;margin-top:16px;color:#94a3b8;font-size:13px;text-decoration:none}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand">MS.<span>TECH</span><small>UNIVERSAL ERP</small></div>
+    <div class="crown">👑</div>
+    <h2>SuperAdmin Login</h2>
+    <p class="sub">Ye login sirf SuperAdmin ke liye hai — normal staff login se alag.</p>
+    <form id="loginForm">
+      <label>SuperAdmin Username</label>
+      <input id="sa_username" required placeholder="superadmin" autocomplete="username" />
+      <label>SuperAdmin Password</label>
+      <input id="sa_password" type="password" required placeholder="••••••••" autocomplete="current-password" />
+      <p class="err" id="errMsg"></p>
+      <button class="btn" id="loginBtn" type="submit">🔐 Login to SuperAdmin</button>
+    </form>
+    <div class="hint">
+      <b>Default Login (pehli dafa):</b><br>
+      Username: <b>superadmin</b><br>
+      Password: <b>Super@123</b><br>
+      <span style="color:#94a3b8">Login ke baad SuperAdmin ke andar se ye username / password change kar sakte ho. Change karne ke baad purana password kaam nahi karega.</span>
+    </div>
+    <a class="back" href="login.html">← Staff Login par jao</a>
+    <a class="back" href="index.html">← Home par jao</a>
+  </div>
+
+<script>
+  // Agar pehle se login hai to seedha SuperAdmin kholo
+  if(sessionStorage.getItem('mstech_superadmin_session') === '1'){
+    window.location.href = 'superadmin.html';
+  }
+  function getCreds(){
+    try{
+      var c = JSON.parse(localStorage.getItem('mstech_superadmin_creds') || 'null');
+      if(c && c.username && c.password) return c;
+    }catch(e){}
+    return { username:'superadmin', password:'Super@123' };
+  }
+  document.getElementById('loginForm').addEventListener('submit', function(e){
+    e.preventDefault();
+    var err = document.getElementById('errMsg');
+    var btn = document.getElementById('loginBtn');
+    var u = document.getElementById('sa_username').value.trim();
+    var p = document.getElementById('sa_password').value;
+    var creds = getCreds();
+    if(u === creds.username && p === creds.password){
+      // Login kamyab — session sirf is tab ke liye (tab band = logout)
+      sessionStorage.setItem('mstech_superadmin_session', '1');
+      sessionStorage.setItem('mstech_superadmin_user', u);
+      err.textContent = ''; 
+      btn.disabled = true; btn.textContent = 'Login ho raha hai…';
+      window.location.href = 'superadmin.html';
+    } else {
+      err.textContent = '❌ Galat username ya password. Dobara try karo.';
+    }
+  });
+</script>
+</body>
+</html>
