@@ -1,435 +1,163 @@
 <!DOCTYPE html>
-<!-- ============================================================
-  MS.TECH Universal ERP
-  File 05: inventory.html — Inventory Management
-  Step 06: Inventory
-  Features: Add/Edit/Delete Product, Search, Barcode,
-  Category Filter, Low Stock, Stock Adjustment, Variants fields
-  Data: Supabase > products + categories tables
-  Agar Supabase connect nahi hai to Demo Mode me chalega.
-============================================================ -->
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Inventory — MS.TECH Universal ERP</title>
-  <link rel="stylesheet" href="assets/css/style.css" />
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/config.js"></script>
-  <script src="js/shop-context.js"></script>
-
-  <style>
-    *{margin:0;padding:0;box-sizing:border-box;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
-    body{background:#0b1220;color:#fff;min-height:100vh}
-    a{color:inherit;text-decoration:none}
-    .layout{display:flex;min-height:100vh}
-    .sidebar{width:250px;flex-shrink:0;background:rgba(255,255,255,.06);border-right:1px solid rgba(255,255,255,.12);padding:20px 14px;position:sticky;top:0;height:100vh}
-    .brand{font-weight:900;font-size:22px;padding:4px 10px 14px}.brand span{color:#38bdf8}
-    .brand small{display:block;font-size:10px;letter-spacing:2px;color:#94a3b8;margin-top:2px}
-    .nav-item{display:flex;gap:10px;padding:11px 12px;border-radius:11px;color:#cbd5e1;font-size:14px}
-    .nav-item:hover{background:rgba(255,255,255,.08)}.nav-item.active{background:#0284c7;color:#fff;font-weight:600}
-    .main{flex:1;padding:22px;min-width:0}
-    .topbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
-    .topbar h1{font-size:24px}.topbar p{color:#94a3b8;font-size:13px}
-    .top-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
-    .btn{padding:10px 16px;border-radius:11px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;cursor:pointer;font-size:13.5px}
-    .btn.primary{background:#0284c7;border-color:#0284c7;font-weight:600}
-    .btn.danger{background:rgba(244,63,94,.18);border-color:rgba(244,63,94,.4);color:#fda4af}
-    .btn.small{padding:7px 11px;font-size:12.5px}
-    input,select,textarea{padding:11px 12px;border-radius:11px;border:1px solid #334155;background:#1e293b;color:#fff;outline:none;font-size:14px;width:100%}
-    input:focus,select:focus,textarea:focus{border-color:#38bdf8}
-    label{display:block;font-size:13px;color:#cbd5e1;margin:12px 0 6px}
-    .filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
-    .filters input,.filters select{width:auto;min-width:170px;flex:1}
-    .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
-    .stat{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px}
-    .stat .l{font-size:13px;color:#94a3b8}.stat .v{font-size:22px;font-weight:800;margin-top:6px}
-    .panel{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:16px;overflow-x:auto}
-    table{width:100%;border-collapse:collapse;font-size:13.5px;min-width:820px}
-    th{text-align:left;color:#94a3b8;padding:10px 8px;border-bottom:1px solid rgba(255,255,255,.12)}
-    td{padding:11px 8px;border-bottom:1px solid rgba(255,255,255,.07);vertical-align:middle}
-    .pill{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
-    .pill.red{background:rgba(244,63,94,.2);color:#fda4af}.pill.green{background:rgba(34,197,94,.2);color:#86efac}.pill.amber{background:rgba(245,158,11,.2);color:#fcd34d}
-    .empty{padding:30px;text-align:center;color:#94a3b8}
-    /* Modal */
-    .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:flex-start;justify-content:center;padding:22px;z-index:99;overflow:auto}
-    .modal-bg.show{display:flex}
-    .modal{background:#0f172a;border:1px solid rgba(255,255,255,.15);border-radius:20px;padding:24px;width:100%;max-width:720px}
-    .modal h2{font-size:20px}.modal .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
-    .modal .full{grid-column:1/-1}
-    .modal-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
-    @media(max-width:900px){.sidebar{display:none}.stats{grid-template-columns:1fr 1fr}.modal .grid2{grid-template-columns:1fr}}
-  </style>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Inventory — MS.TECH Universal ERP</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/config.js"></script>
+<script src="js/shop-context.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+body{background:#0b1220;color:#fff;min-height:100vh}
+a{color:inherit;text-decoration:none}
+.layout{display:flex;min-height:100vh}
+.sidebar{width:250px;flex-shrink:0;background:#0f172a;border-right:1px solid rgba(255,255,255,.08);padding:20px 14px;position:sticky;top:0;height:100vh;overflow-y:auto}
+.brand{font-weight:900;font-size:22px;padding:4px 10px 16px}.brand span{color:#38bdf8}
+.brand small{display:block;font-size:10px;letter-spacing:2px;color:#94a3b8;margin-top:2px}
+.side-label{font-size:11px;letter-spacing:2px;color:#64748b;padding:16px 10px 8px;font-weight:700}
+.nav-item{display:flex;gap:10px;align-items:center;padding:11px 12px;border-radius:11px;color:#cbd5e1;font-size:14px}
+.nav-item:hover{background:rgba(255,255,255,.07)}
+.nav-item.active{background:#0284c7;color:#fff;font-weight:700}
+.soon{margin-left:auto;font-size:10px;font-weight:800;background:#f59e0b;color:#111;padding:2px 8px;border-radius:999px}
+.main{flex:1;padding:22px;min-width:0}
+.topbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.topbar h1{font-size:24px}.topbar p{color:#94a3b8;font-size:13px}
+.top-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.btn{padding:10px 16px;border-radius:11px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;cursor:pointer;font-size:13.5px}
+.btn.primary{background:#0284c7;border-color:#0284c7;font-weight:600}
+.btn.danger{background:rgba(244,63,94,.18);border-color:rgba(244,63,94,.4);color:#fda4af}
+.btn.small{padding:7px 11px;font-size:12.5px}
+input,select{padding:11px 12px;border-radius:11px;border:1px solid #334155;background:#1e293b;color:#fff;outline:none;font-size:14px;width:100%}
+input:focus,select:focus{border-color:#38bdf8}
+label{display:block;font-size:13px;color:#cbd5e1;margin:12px 0 6px}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:14px}
+.stat{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px;cursor:pointer}
+.stat:hover{border-color:#38bdf8}
+.stat .l{font-size:13px;color:#94a3b8}.stat .v{font-size:22px;font-weight:800;margin-top:6px}
+.panel{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:16px;overflow-x:auto;margin-bottom:14px}
+table{width:100%;border-collapse:collapse;font-size:13.5px;min-width:820px}
+th{text-align:left;color:#94a3b8;padding:10px 8px;border-bottom:1px solid rgba(255,255,255,.12);cursor:pointer;white-space:nowrap}
+th:hover{color:#fff}
+td{padding:11px 8px;border-bottom:1px solid rgba(255,255,255,.07)}
+tr{cursor:pointer}
+.pill{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.pill.red{background:rgba(244,63,94,.2);color:#fda4af}.pill.green{background:rgba(34,197,94,.2);color:#86efac}.pill.amber{background:rgba(245,158,11,.2);color:#fcd34d}
+.empty{padding:30px;text-align:center;color:#94a3b8}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:flex-start;justify-content:center;padding:22px;z-index:99;overflow:auto}
+.modal-bg.show{display:flex}
+.modal{background:#0f172a;border:1px solid rgba(255,255,255,.15);border-radius:20px;padding:24px;width:100%;max-width:680px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 14px}
+.modal-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
+.kbd{background:#1e293b;border:1px solid #475569;border-bottom-width:3px;border-radius:6px;padding:1px 7px;font-size:11px;font-family:monospace}
+.shortcut-box{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:#94a3b8}
+@media(max-width:1000px){.sidebar{display:none}.stats{grid-template-columns:1fr 1fr}.grid2,.grid3{grid-template-columns:1fr}}
+@media print{body{background:#fff;color:#111}.sidebar,.top-actions,.no-print{display:none!important}.main{padding:0}.panel,.stat{background:#fff;color:#111;border-color:#ccc}th{color:#111}}
+</style>
 </head>
 <body>
 <div class="layout">
-  <!-- Sidebar -->
-  <aside class="sidebar">
-    <div class="brand">MS.<span>TECH</span><small>UNIVERSAL ERP</small></div>
-    <a class="nav-item" href="dashboard.html">📊 Dashboard</a>
-    <a class="nav-item active" href="inventory.html">📦 Inventory</a>
-    <a class="nav-item" href="purchases.html">🛒 Purchases</a>
-    <a class="nav-item" href="sales.html">🧾 Sales / POS</a>
-    <a class="nav-item" href="customers.html">👥 Customers</a>
-    <a class="nav-item" href="suppliers.html">🏭 Suppliers</a>
-    <a class="nav-item" href="expenses.html">💸 Expenses</a>
-    <a class="nav-item" href="accounts.html">🏦 Accounts</a>
-    <a class="nav-item" href="reports.html">📈 Reports</a>
-    <a class="nav-item" href="settings.html">⚙️ Settings</a>
-    <div style="margin-top:20px;border-top:1px solid rgba(255,255,255,.12);padding-top:14px">
-      <button class="btn" style="width:100%" onclick="window.location.href='dashboard.html'">← Back to Dashboard</button>
-    </div>
-  </aside>
-
-  <main class="main">
-    <div class="topbar">
-      <div><h1>📦 Inventory</h1><p id="modeText">Loading…</p></div>
-      <div class="top-actions">
-        <button class="btn" onclick="exportCSV()">⬇ Export CSV</button>
-        <button class="btn primary" onclick="openAddModal()">+ Add Product</button>
-      </div>
-    </div>
-
-    <!-- Stats -->
-    <section class="stats">
-      <div class="stat"><div class="l">Total Products</div><div class="v" id="stTotal">0</div></div>
-      <div class="stat"><div class="l">Inventory Value</div><div class="v" id="stValue">Rs 0</div></div>
-      <div class="stat"><div class="l">Low Stock</div><div class="v" style="color:#fcd34d" id="stLow">0</div></div>
-      <div class="stat"><div class="l">Out of Stock</div><div class="v" style="color:#fda4af" id="stOut">0</div></div>
-    </section>
-
-    <!-- Filters -->
-    <div class="filters">
-      <input id="searchInput" placeholder="🔍 Search name, SKU, barcode…" oninput="renderTable()" />
-      <select id="catFilter" onchange="renderTable()"><option value="">All Categories</option></select>
-      <select id="stockFilter" onchange="renderTable()">
-        <option value="">All Stock</option>
-        <option value="low">Low Stock Only</option>
-        <option value="out">Out of Stock Only</option>
-        <option value="ok">In Stock Only</option>
-      </select>
-    </div>
-
-    <!-- Table -->
-    <div class="panel">
-      <table>
-        <thead><tr><th>Product</th><th>SKU / Barcode</th><th>Category</th><th>Purchase</th><th>Sale</th><th>Stock</th><th>Status</th><th>Action</th></tr></thead>
-        <tbody id="tbody"></tbody>
-      </table>
-      <div class="empty" id="emptyBox" style="display:none">No products found. <b>+ Add Product</b> se pehla product add karein.</div>
-    </div>
-  </main>
+<aside class="sidebar">
+<div class="brand">MS.<span>TECH</span><small>UNIVERSAL ERP</small></div>
+<div class="side-label">MAIN MENU</div>
+<a class="nav-item" href="dashboard.html">📊 Dashboard</a>
+<a class="nav-item active" href="inventory.html">📦 Inventory</a>
+<a class="nav-item" href="purchases.html">🛒 Purchases</a>
+<a class="nav-item" href="sales.html">🧾 Sales / POS</a>
+<a class="nav-item" href="customers.html">👥 Customers</a>
+<a class="nav-item" href="suppliers.html">🏭 Suppliers</a>
+<div class="side-label">ACCOUNTS</div>
+<a class="nav-item" href="expenses.html">💸 Expenses</a>
+<a class="nav-item" href="accounts.html">🏦 Accounts</a>
+<a class="nav-item" href="reports.html">📈 Reports</a>
+<div class="side-label">SYSTEM</div>
+<a class="nav-item" href="settings.html">⚙️ Settings</a>
+<a class="nav-item" href="superadmin.html">👑 SuperAdmin</a>
+<a class="nav-item" href="users.html">👤 Users &amp; Staff</a>
+<a class="nav-item" href="industry-modules.html">🧩 Industry Modules <span class="soon">Soon</span></a>
+<div style="margin-top:18px;border-top:1px solid rgba(255,255,255,.12);padding-top:14px"><button class="btn" style="width:100%" onclick="window.location.href='dashboard.html'">← Back to Dashboard</button></div>
+</aside>
+<main class="main">
+<div class="topbar"><div><h1>📦 Inventory</h1><p id="modeText">Loading…</p></div>
+<div class="top-actions no-print">
+<button class="btn" onclick="Inv.printReport()">🖨️ Print</button>
+<button class="btn" onclick="Inv.exportCSV()">⬇ Export CSV</button>
+<label class="btn" style="cursor:pointer">📂 Import CSV<input type="file" id="importInput" accept=".csv" onchange="Inv.importCSV(event)" style="display:none" /></label>
+<button class="btn primary" onclick="Inv.openAddModal()">+ New Product</button>
+</div></div>
+<div class="panel no-print" style="padding:10px 16px"><div class="shortcut-box">
+<span><span class="kbd">Ctrl</span> + <span class="kbd">N</span> New Product</span>
+<span><span class="kbd">Ctrl</span> + <span class="kbd">F</span> Search</span>
+<span><span class="kbd">Ctrl</span> + <span class="kbd">E</span> Export CSV</span>
+<span><span class="kbd">Ctrl</span> + <span class="kbd">P</span> Print</span>
+<span><span class="kbd">Esc</span> Close Modal</span>
+<span><span class="kbd">Del</span> Delete Selected</span>
+<span>Click a row to select it • Click column header to sort</span>
+</div></div>
+<section class="stats">
+<div class="stat" onclick="document.getElementById('stockFilter').value='';Inv.renderTable()"><div class="l">Total Products</div><div class="v" id="stTotal">0</div></div>
+<div class="stat" onclick="document.getElementById('stockFilter').value='';Inv.renderTable()"><div class="l">Total Quantity</div><div class="v" id="stQty">0</div></div>
+<div class="stat"><div class="l">Stock Value (Purchase)</div><div class="v" id="stValue">Rs 0</div></div>
+<div class="stat" onclick="document.getElementById('stockFilter').value='Low Stock';Inv.renderTable()"><div class="l">Low Stock</div><div class="v" style="color:#fcd34d" id="stLow">0</div></div>
+<div class="stat" onclick="document.getElementById('stockFilter').value='Out of Stock';Inv.renderTable()"><div class="l">Out of Stock</div><div class="v" style="color:#fda4af" id="stOut">0</div></div>
+</section>
+<div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap" class="no-print">
+<input id="searchInput" placeholder="🔍 Search by name, SKU, barcode, category…" oninput="Inv.renderTable()" style="flex:2;min-width:200px" />
+<select id="catFilter" style="flex:1;min-width:160px"><option value="">All Categories</option></select>
+<select id="stockFilter" onchange="Inv.renderTable()" style="flex:1;min-width:150px"><option value="">All Stock Status</option><option value="In Stock">In Stock</option><option value="Low Stock">Low Stock</option><option value="Out of Stock">Out of Stock</option></select>
 </div>
-
-<!-- ===== ADD / EDIT MODAL ===== -->
-<div class="modal-bg" id="modalBg">
-  <div class="modal">
-    <h2 id="modalTitle">Add Product</h2>
-    <p style="color:#94a3b8;font-size:13px;margin-top:4px">* wale fields zaroori hain. Baqi industry fields sirf zaroorat par bharein.</p>
-    <form id="productForm">
-      <div class="grid2">
-        <div><label>Product Name *</label><input id="f_name" required placeholder="e.g. iPhone 13 Cover" /></div>
-        <div><label>SKU</label><input id="f_sku" placeholder="e.g. COV-001" /></div>
-        <div><label>Barcode</label><input id="f_barcode" placeholder="Scan ya type karein" /></div>
-        <div><label>Category</label><input id="f_category" placeholder="e.g. Accessories" list="catList" /><datalist id="catList"></datalist></div>
-        <div><label>Brand</label><input id="f_brand" placeholder="e.g. Samsung" /></div>
-        <div><label>Unit</label><select id="f_unit"><option>pcs</option><option>kg</option><option>liter</option><option>box</option><option>meter</option><option>pack</option></select>
-      <p id="specialFieldsHint" style="color:#94a3b8;font-size:12.5px;margin-top:6px"></p></div>
-        <div><label>Purchase Price *</label><input id="f_purchase" type="number" min="0" step="0.01" required value="0" /></div>
-        <div><label>Sale Price *</label><input id="f_sale" type="number" min="0" step="0.01" required value="0" /></div>
-        <div><label>Wholesale Price</label><input id="f_wholesale" type="number" min="0" step="0.01" value="0" /></div>
-        <div><label>Stock Qty *</label><input id="f_stock" type="number" min="0" step="0.01" required value="0" /></div>
-        <div><label>Min Stock Alert</label><input id="f_min" type="number" min="0" step="0.01" value="0" /></div>
-        <div><label>Size / Color (Garments)</label><input id="f_size_color" placeholder="e.g. XL / Red" /></div>
-        <div><label>IMEI / Serial (Mobile / Electronics)</label><input id="f_imei" placeholder="IMEI ya Serial No" /></div>
-        <div><label>Batch No (Pharmacy)</label><input id="f_batch" placeholder="Batch No" /></div>
-        <div><label>Expiry Date (Pharmacy / Grocery)</label><input id="f_expiry" type="date" /></div>
-        <div class="full"><label>Note / Description</label><textarea id="f_note" rows="2" placeholder="Optional note"></textarea></div>
-      </div>
-      <p id="formError" style="color:#fda4af;font-size:13px;margin-top:10px;min-height:18px"></p>
-      <div class="modal-actions">
-        <button type="button" class="btn" onclick="closeModal()">Cancel</button>
-        <button type="submit" class="btn primary" id="saveBtn">Save Product</button>
-      </div>
-    </form>
-  </div>
+<div class="panel">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>Product List</b><span id="resultCount" style="color:#94a3b8;font-size:13px">0 products found</span></div>
+<table><thead><tr>
+<th onclick="Inv.setSort('name')">Product ↕</th><th onclick="Inv.setSort('category')">Category ↕</th>
+<th onclick="Inv.setSort('purchase')">Purchase ↕</th><th onclick="Inv.setSort('sale')">Sale ↕</th>
+<th onclick="Inv.setSort('qty')">Qty ↕</th><th>Status</th><th>Margin</th><th>Action</th>
+</tr></thead><tbody id="tbody"></tbody></table>
+<div class="empty" id="emptyBox" style="display:none">No products found. Click <b>+ New Product</b> to add your first product.</div>
 </div>
-
-<script>
-  // ============================================================
-  // INVENTORY LOGIC
-  // 1. Agar Supabase connected hai -> real data
-  // 2. Warna Demo Mode -> localStorage me data
-  // ============================================================
-  let products = [];
-  let editingId = null;
-  let currentUser = null;
-  let isSupabase = false;
-
-  const DEMO_KEY = 'mstech_demo_products';
-
-  function getDemoProducts() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(DEMO_KEY) || 'null');
-      if (Array.isArray(saved) && saved.length) return saved;
-    } catch(e) {}
-    // Pehli dafa ke liye 3 demo products — ye permanent nahi, delete ho sakte hain
-    return [
-      { id:'d1', name:'iPhone Charging Cable', sku:'CAB-001', barcode:'123456789', category_name:'Accessories', brand:'Apple', unit:'pcs', purchase_price:450, sale_price:850, wholesale_price:700, stock_qty:2, min_stock:10, imei:'', batch_no:'', expiry_date:'' },
-      { id:'d2', name:'Samsung Galaxy Cover', sku:'COV-001', barcode:'987654321', category_name:'Accessories', brand:'Samsung', unit:'pcs', purchase_price:300, sale_price:650, wholesale_price:500, stock_qty:25, min_stock:10, imei:'', batch_no:'', expiry_date:'' },
-      { id:'d3', name:'Earbuds Pro', sku:'EAR-001', barcode:'555666777', category_name:'Audio', brand:'Generic', unit:'pcs', purchase_price:1800, sale_price:3200, wholesale_price:2600, stock_qty:0, min_stock:5, imei:'', batch_no:'', expiry_date:'' }
-    ];
-  }
-  function saveDemo() { try { localStorage.setItem(DEMO_KEY, JSON.stringify(products)); } catch(e){} }
-
-  // ---- Load ----
-  async function loadProducts() {
-    // Supabase check
-    if (typeof supabaseClient !== 'undefined' && supabaseClient) {
-      const user = await mstechGetUser();
-      if (user) {
-        isSupabase = true; currentUser = user;
-        const { data, error } = await supabaseClient.from('products').select('*').order('created_at', { ascending:false });
-        if (!error) {
-          products = (data || []).map(p => ({ ...p, category_name: p.category_name || '' }));
-          // category_id se name nahi aata, is liye category_name alag se handle karenge
-          // Abhi ke liye products table me category text nahi hai, to category blank rahega
-          // Agle update me categories join karenge
-          document.getElementById('modeText').textContent = '✅ Connected to Supabase — Real Data';
-          renderTable(); return;
-        }
-      }
-    }
-    // Demo fallback
-    isSupabase = false;
-    document.getElementById('modeText').textContent = '⚠️ Demo Mode — Supabase keys set karne par Real Data aayega (js/config.js)';
-    products = getDemoProducts();
-    renderTable();
-  }
-
-  // ---- Render ----
-  function filtered() {
-    const q = document.getElementById('searchInput').value.trim().toLowerCase();
-    const cat = document.getElementById('catFilter').value;
-    const st = document.getElementById('stockFilter').value;
-    return products.filter(p => {
-      if (q && !(String(p.name||'').toLowerCase().includes(q) || String(p.sku||'').toLowerCase().includes(q) || String(p.barcode||'').toLowerCase().includes(q))) return false;
-      if (cat && (p.category_name||'') !== cat) return false;
-      if (st === 'low' && !(Number(p.stock_qty) > 0 && Number(p.stock_qty) <= Number(p.min_stock||0))) return false;
-      if (st === 'out' && Number(p.stock_qty) !== 0) return false;
-      if (st === 'ok' && Number(p.stock_qty) <= 0) return false;
-      return true;
-    });
-  }
-
-  function renderTable() {
-    const list = filtered();
-    // Stats
-    const totalVal = products.reduce((s,p)=> s + Number(p.stock_qty||0)*Number(p.purchase_price||0), 0);
-    document.getElementById('stTotal').textContent = products.length;
-    document.getElementById('stValue').textContent = mstechRs ? mstechRs(totalVal) : 'Rs '+totalVal;
-    document.getElementById('stLow').textContent = products.filter(p=> Number(p.stock_qty)>0 && Number(p.stock_qty)<=Number(p.min_stock||0)).length;
-    document.getElementById('stOut').textContent = products.filter(p=> Number(p.stock_qty)===0).length;
-
-    // Category dropdown
-    const cats = [...new Set(products.map(p=>p.category_name).filter(Boolean))];
-    const sel = document.getElementById('catFilter');
-    const cur = sel.value;
-    sel.innerHTML = '<option value="">All Categories</option>' + cats.map(c=>'<option>'+c+'</option>').join('');
-    sel.value = cur;
-    document.getElementById('catList').innerHTML = cats.map(c=>'<option value="'+c+'">').join('');
-
-    const tb = document.getElementById('tbody');
-    document.getElementById('emptyBox').style.display = list.length ? 'none' : 'block';
-    tb.innerHTML = list.map(p => {
-      const stock = Number(p.stock_qty||0), min = Number(p.min_stock||0);
-      let status = '<span class="pill green">In Stock</span>';
-      if (stock === 0) status = '<span class="pill red">Out of Stock</span>';
-      else if (stock <= min) status = '<span class="pill amber">Low Stock</span>';
-      return '<tr>' +
-        '<td><b>'+escapeHtml(p.name)+'</b><div style="color:#94a3b8;font-size:12px">'+escapeHtml(p.brand||'')+' • '+escapeHtml(p.unit||'pcs')+'</div></td>' +
-        '<td>'+escapeHtml(p.sku||'-')+'<div style="color:#94a3b8;font-size:12px">'+escapeHtml(p.barcode||'')+'</div></td>' +
-        '<td>'+escapeHtml(p.category_name||'-')+'</td>' +
-        '<td>'+fmt(p.purchase_price)+'</td><td><b>'+fmt(p.sale_price)+'</b></td>' +
-        '<td><b>'+stock+'</b> <span style="color:#94a3b8">/ Min '+min+'</span></td>' +
-        '<td>'+status+'</td>' +
-        '<td style="white-space:nowrap"><button class="btn small" onclick="editProduct(\''+p.id+'\')">✏️ Edit</button> ' +
-        '<button class="btn small" onclick="adjustStock(\''+p.id+'\')">📦 Stock</button> ' +
-        '<button class="btn small danger" onclick="deleteProduct(\''+p.id+'\')">🗑️</button></td></tr>';
-    }).join('');
-  }
-  function fmt(n){ return 'Rs ' + Number(n||0).toLocaleString('en-PK'); }
-  function escapeHtml(s){ return String(s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-
-  // ---- Modal ----
-  function openAddModal() {
-    editingId = null;
-    document.getElementById('modalTitle').textContent = 'Add Product';
-    document.getElementById('productForm').reset();
-    document.getElementById('f_purchase').value = 0;
-    document.getElementById('f_sale').value = 0;
-    document.getElementById('f_wholesale').value = 0;
-    document.getElementById('f_stock').value = 0;
-    document.getElementById('f_min').value = 0;
-    document.getElementById('f_unit').value = 'pcs';
-    document.getElementById('formError').textContent = '';
-    document.getElementById('modalBg').classList.add('show');
-    document.getElementById('f_name').focus();
-  }
-  function closeModal(){ document.getElementById('modalBg').classList.remove('show'); }
-  document.getElementById('modalBg').addEventListener('click', e => { if(e.target.id==='modalBg') closeModal(); });
-
-  function editProduct(id) {
-    const p = products.find(x=> String(x.id)===String(id));
-    if(!p) return;
-    editingId = p.id;
-    document.getElementById('modalTitle').textContent = 'Edit Product';
-    document.getElementById('f_name').value = p.name||'';
-    document.getElementById('f_sku').value = p.sku||'';
-    document.getElementById('f_barcode').value = p.barcode||'';
-    document.getElementById('f_category').value = p.category_name||'';
-    document.getElementById('f_brand').value = p.brand||'';
-    document.getElementById('f_unit').value = p.unit||'pcs';
-    document.getElementById('f_purchase').value = p.purchase_price||0;
-    document.getElementById('f_sale').value = p.sale_price||0;
-    document.getElementById('f_wholesale').value = p.wholesale_price||0;
-    document.getElementById('f_stock').value = p.stock_qty||0;
-    document.getElementById('f_min').value = p.min_stock||0;
-    // Size/Color combined field — agar size ya color me se koi hai to dikhao
-    document.getElementById('f_size_color').value = [p.size, p.color].filter(Boolean).join(' / ');
-    document.getElementById('f_imei').value = p.imei||p.serial_no||'';
-    document.getElementById('f_batch').value = p.batch_no||'';
-    document.getElementById('f_expiry').value = p.expiry_date||'';
-    document.getElementById('modalBg').classList.add('show');
-  }
-
-  // ---- Save (Add / Edit) ----
-  document.getElementById('productForm').addEventListener('submit', async function(e){
-    e.preventDefault();
-    const errEl = document.getElementById('formError');
-    const name = document.getElementById('f_name').value.trim();
-    const purchase = Number(document.getElementById('f_purchase').value||0);
-    const sale = Number(document.getElementById('f_sale').value||0);
-    const stock = Number(document.getElementById('f_stock').value||0);
-    if(!name){ errEl.textContent='Product Name zaroori hai.'; return; }
-    if(sale < 0 || purchase < 0){ errEl.textContent='Price negative nahi ho sakti.'; return; }
-    if(stock < 0){ errEl.textContent='Stock negative nahi ho sakta.'; return; }
-
-    // Size/Color split: "XL / Red" -> size=XL, color=Red
-    const sc = document.getElementById('f_size_color').value.split('/').map(s=>s.trim());
-    const payload = {
-      name: name,
-      sku: document.getElementById('f_sku').value.trim(),
-      barcode: document.getElementById('f_barcode').value.trim(),
-      category_name: document.getElementById('f_category').value.trim(),
-      brand: document.getElementById('f_brand').value.trim(),
-      unit: document.getElementById('f_unit').value,
-      purchase_price: purchase,
-      sale_price: sale,
-      wholesale_price: Number(document.getElementById('f_wholesale').value||0),
-      stock_qty: stock,
-      min_stock: Number(document.getElementById('f_min').value||0),
-      size: sc[0]||'',
-      color: sc[1]||'',
-      imei: document.getElementById('f_imei').value.trim(),
-      batch_no: document.getElementById('f_batch').value.trim(),
-      expiry_date: document.getElementById('f_expiry').value || null
-    };
-
-    const btn = document.getElementById('saveBtn');
-    btn.disabled = true; btn.textContent = 'Saving…';
-
-    try {
-      if (isSupabase && currentUser) {
-        // Supabase me save — category_name column nahi hai, is liye usko nikal do
-        const dbPayload = { ...payload, owner_id: currentUser.id };
-        delete dbPayload.category_name;
-        // Category: agar naam diya hai to categories table me find/create karo (simple version)
-        // Abhi ke liye category_id null rakhte hain, category text sirf demo me hai
-        // NOTE: Agar categories join chahiye to agle update me add karenge
-        if (editingId && !String(editingId).startsWith('d')) {
-          const { error } = await supabaseClient.from('products').update(dbPayload).eq('id', editingId);
-          if (error) throw error;
-        } else {
-          const { error } = await supabaseClient.from('products').insert(dbPayload);
-          if (error) throw error;
-        }
-        if (typeof mstechLog === 'function') mstechLog(editingId ? 'UPDATE_PRODUCT' : 'CREATE_PRODUCT', 'Inventory', name);
-        await loadProducts();
-      } else {
-        // Demo Mode — localStorage
-        if (editingId) {
-          const idx = products.findIndex(x=> String(x.id)===String(editingId));
-          if (idx >= 0) products[idx] = { ...products[idx], ...payload };
-        } else {
-          products.unshift({ id: 'd' + Date.now(), ...payload });
-        }
-        saveDemo(); renderTable();
-      }
-      closeModal();
-      if (typeof mstechToast === 'function') mstechToast('✅ Product saved successfully!');
-    } catch(err) {
-      errEl.textContent = 'Error: ' + (err.message || err);
-    } finally {
-      btn.disabled = false; btn.textContent = 'Save Product';
-    }
-  });
-
-  // ---- Stock Adjustment ----
-  async function adjustStock(id) {
-    const p = products.find(x=> String(x.id)===String(id));
-    if(!p) return;
-    const val = prompt('Stock Adjustment for: ' + p.name + '\nCurrent Stock: ' + p.stock_qty + '\n\nNaya total stock likhein (e.g. 50):', p.stock_qty);
-    if(val === null) return;
-    const newStock = Number(val);
-    if(isNaN(newStock) || newStock < 0){ alert('Valid stock likhein (0 ya zyada).'); return; }
-    if(!confirm('Stock ' + p.stock_qty + ' se ' + newStock + ' karna hai?')) return;
-
-    if (isSupabase && currentUser && !String(id).startsWith('d')) {
-      const { error } = await supabaseClient.from('products').update({ stock_qty: newStock }).eq('id', id);
-      if(error){ alert('Error: '+error.message); return; }
-      // Stock movement log
-      await supabaseClient.from('stock_movements').insert({ owner_id: currentUser.id, product_id: id, movement_type:'ADJUSTMENT', qty_change: newStock - Number(p.stock_qty), stock_after: newStock, ref_type:'adjustment', note:'Manual adjustment from Inventory' });
-      await loadProducts();
-    } else {
-      p.stock_qty = newStock; saveDemo(); renderTable();
-    }
-    if (typeof mstechToast === 'function') mstechToast('✅ Stock updated!');
-  }
-
-  // ---- Delete ----
-  async function deleteProduct(id) {
-    const p = products.find(x=> String(x.id)===String(id));
-    if(!p) return;
-    if(!confirm('Kya "' + p.name + '" ko delete karna hai?\nYe action wapas nahi hoga.')) return;
-    if (isSupabase && currentUser && !String(id).startsWith('d')) {
-      const { error } = await supabaseClient.from('products').delete().eq('id', id);
-      if(error){ alert('Error: '+error.message); return; }
-      await loadProducts();
-    } else {
-      products = products.filter(x=> String(x.id)!==String(id));
-      saveDemo(); renderTable();
-    }
-    if (typeof mstechToast === 'function') mstechToast('🗑️ Product deleted');
-  }
-
-  // ---- Export CSV ----
-  function exportCSV() {
-    const list = filtered();
-    if(!list.length){ alert('Export ke liye koi product nahi hai.'); return; }
-    let csv = 'Name,SKU,Barcode,Category,Brand,Unit,Purchase Price,Sale Price,Wholesale,Stock,Min Stock\n';
-    list.forEach(p => {
-      csv += [p.name,p.sku,p.barcode,p.category_name,p.brand,p.unit,p.purchase_price,p.sale_price,p.wholesale_price,p.stock_qty,p.min_stock].map(v=> '"'+String(v??'').replace(/"/g,'""')+'"').join(',') + '\n';
-    });
-    const blob = new Blob([csv], { type:'text/csv' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'mstech-inventory-' + new Date().toISOString().slice(0,10) + '.csv';
-    a.click();
-  }
-
-  // Start
-  loadProducts();
-</script>
+<p id="toastMsg" style="display:none;position:fixed;bottom:20px;right:20px;background:#0284c7;color:#fff;padding:12px 18px;border-radius:12px;font-size:14px;z-index:200"></p>
+</main>
+</div>
+<div class="modal-bg" id="formModalBg"><div class="modal">
+<h2 id="formTitle">Add New Product</h2>
+<form id="productForm">
+<div class="grid2">
+<div><label>Product Name *</label><input id="f_name" required placeholder="e.g. iPhone 13 (128GB)" /></div>
+<div><label>SKU <button type="button" class="btn small" onclick="Inv.autoSku()">Auto</button></label><input id="f_sku" placeholder="e.g. MOB-1001" /></div>
+<div><label>Category *</label><select id="f_category"></select></div>
+<div><label>Unit</label><select id="f_unit"></select></div>
+<div><label>Purchase Price *</label><input id="f_purchase" type="number" min="0" step="0.01" required oninput="Inv.autoSaleFromPurchase()" /></div>
+<div><label>Sale Price *</label><input id="f_sale" type="number" min="0" step="0.01" required /></div>
+<div><label>Quantity *</label><input id="f_qty" type="number" min="0" step="1" required /></div>
+<div><label>Min Stock (Low Stock Alert)</label><input id="f_min_stock" type="number" min="0" step="1" value="5" /></div>
+<div><label>Barcode</label><input id="f_barcode" placeholder="Scan or type barcode" /></div>
+<div><label>Supplier</label><input id="f_supplier" placeholder="e.g. BM Traders" /></div>
+<div><label>Location / Rack</label><input id="f_location" placeholder="e.g. Rack A-1" /></div>
+<div><label>Expiry Date</label><input id="f_expiry" type="date" /></div>
+</div>
+<label id="specialFieldsLabel">Special Fields</label>
+<div class="grid3">
+<div><label>IMEI / Serial No</label><input id="f_imei" placeholder="IMEI / Serial" /></div>
+<div><label>Batch No</label><input id="f_batch" placeholder="Batch No" /></div>
+<div><label>Size</label><input id="f_size" placeholder="e.g. L / 128GB" /></div>
+</div>
+<label>Color</label><input id="f_color" placeholder="e.g. Blue / Black" />
+<p id="specialFieldsHint" style="color:#94a3b8;font-size:12.5px;margin-top:6px"></p>
+<p id="formError" style="color:#fda4af;font-size:13px;margin-top:10px;min-height:18px"></p>
+<div class="modal-actions"><button type="button" class="btn" onclick="Inv.closeFormModal()">Cancel (Esc)</button><button type="submit" class="btn primary" id="saveBtn">Save Product</button></div>
+</form>
+</div></div>
+<div class="modal-bg" id="stockModalBg"><div class="modal" style="max-width:480px">
+<h2 id="stockTitle">Adjust Stock</h2>
+<form id="stockForm">
+<p id="stockCurrent" style="color:#94a3b8;font-size:14px;margin-top:8px"></p>
+<label>Stock Type</label><select id="stockType"><option value="in">📥 Stock In (Add)</option><option value="out">📤 Stock Out (Remove)</option></select>
+<label>Quantity *</label><input id="stockQty" type="number" min="1" step="1" required placeholder="e.g. 10" />
+<label>Note (Optional)</label><input id="stockNote" placeholder="e.g. New purchase / Damage / Return" />
+<div class="modal-actions"><button type="button" class="btn" onclick="Inv.closeStockModal()">Cancel</button><button type="submit" class="btn primary">Update Stock</button></div>
+</form>
+</div></div>
+<script src="js/inventory.js"></script>
 </body>
 </html>
