@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<!-- ============================================================
+  MS.TECH Universal ERP
+  File 07: sales.html — Sales & POS
+  Step 08: Sales and POS
+  Features: Fast POS, Product Search + Barcode, Cart,
+  Qty/Price Edit, Discount/Tax, Cash/Bank/Credit,
+  Customer, Partial Payment, Sales Return, Thermal 58/80mm
+  + A4 Receipt Printing, Daily Cash Summary
+  Business Rules:
+  - Sale par stock -= qty
+  - Return par stock += qty
+  - Profit = (sale rate - purchase_cost) * qty
+  - Cancelled sale stock/accounts ko affect nahi karegi
+============================================================ -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sales / POS — MS.TECH Universal ERP</title>
+  <link rel="stylesheet" href="assets/css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script src="js/shop-context.js"></script>
+
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+    body{background:#0b1220;color:#fff;min-height:100vh}
+    a{color:inherit;text-decoration:none}
+    .layout{display:flex;min-height:100vh}
+    .sidebar{width:230px;flex-shrink:0;background:rgba(255,255,255,.06);border-right:1px solid rgba(255,255,255,.12);padding:20px 14px;position:sticky;top:0;height:100vh}
+    .brand{font-weight:900;font-size:22px;padding:4px 10px 14px}.brand span{color:#38bdf8}
+    .brand small{display:block;font-size:10px;letter-spacing:2px;color:#94a3b8;margin-top:2px}
+    .nav-item{display:flex;gap:10px;padding:11px 12px;border-radius:11px;color:#cbd5e1;font-size:14px}
+    .nav-item:hover{background:rgba(255,255,255,.08)}.nav-item.active{background:#0284c7;color:#fff;font-weight:600}
+    .main{flex:1;padding:18px;min-width:0}
+    .topbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+    .topbar h1{font-size:22px}.topbar p{color:#94a3b8;font-size:12.5px}
+    .top-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+    .btn{padding:10px 16px;border-radius:11px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;cursor:pointer;font-size:13.5px}
+    .btn.primary{background:#0284c7;border-color:#0284c7;font-weight:600}
+    .btn.green{background:rgba(34,197,94,.2);border-color:rgba(34,197,94,.4);color:#86efac}
+    .btn.danger{background:rgba(244,63,94,.18);border-color:rgba(244,63,94,.4);color:#fda4af}
+    .btn.small{padding:7px 11px;font-size:12.5px}
+    .btn.big{padding:14px;font-size:15px;font-weight:700;width:100%}
+    input,select{padding:11px 12px;border-radius:11px;border:1px solid #334155;background:#1e293b;color:#fff;outline:none;font-size:14px;width:100%}
+    input:focus,select:focus{border-color:#38bdf8}
+    label{display:block;font-size:12.5px;color:#cbd5e1;margin:10px 0 5px}
+    /* POS layout */
+    .pos{display:grid;grid-template-columns:1.55fr 1fr;gap:14px;align-items:start}
+    .panel{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:16px}
+    .search-row{display:flex;gap:8px}
+    .search-row input{flex:1}
+    .prod-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px;max-height:420px;overflow:auto;padding-right:4px}
+    .prod-card{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:12px;cursor:pointer}
+    .prod-card:hover{border-color:#38bdf8;background:rgba(56,189,248,.12)}
+    .prod-card b{font-size:13.5px;display:block;line-height:1.3}
+    .prod-card .meta{font-size:12px;color:#94a3b8;margin-top:4px}
+    .prod-card .price{font-size:15px;font-weight:800;color:#7dd3fc;margin-top:6px}
+    .prod-card .stock{font-size:11.5px;margin-top:2px}
+    .stock-ok{color:#86efac}.stock-low{color:#fcd34d}.stock-out{color:#fda4af}
+    /* Cart */
+    .cart-item{display:grid;grid-template-columns:1fr auto;gap:8px;padding:11px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+    .cart-item .controls{display:flex;gap:6px;align-items:center;margin-top:7px}
+    .qty-btn{width:30px;height:30px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;cursor:pointer;font-size:16px}
+    .cart-item input.qty{width:52px;text-align:center;padding:7px}
+    .cart-item input.price{width:90px;padding:7px;font-size:13px}
+    .totals-row{display:flex;justify-content:space-between;font-size:14px;padding:6px 0}
+    .grand{font-size:19px;font-weight:800}
+    .pay-methods{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px}
+    .pay-methods button{padding:11px;border-radius:11px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:#fff;cursor:pointer;font-weight:600}
+    .pay-methods button.active{background:#0284c7;border-color:#0284c7}
+    /* Tabs + history */
+    .tabs{display:flex;gap:8px;margin-top:16px}
+    .tabs button{padding:9px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#fff;cursor:pointer}
+    .tabs button.active{background:#0284c7;border-color:#0284c7}
+    table{width:100%;border-collapse:collapse;font-size:13.5px;min-width:720px}
+    th{text-align:left;color:#94a3b8;padding:10px 8px;border-bottom:1px solid rgba(255,255,255,.12)}
+    td{padding:11px 8px;border-bottom:1px solid rgba(255,255,255,.07)}
+    .pill{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px}
+    .pill.green{background:rgba(34,197,94,.2);color:#86efac}.pill.amber{background:rgba(245,158,11,.2);color:#fcd34d}.pill.red{background:rgba(244,63,94,.2);color:#fda4af}
+    .empty{padding:26px;text-align:center;color:#94a3b8}
+    /* Receipt modal */
+    .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:flex-start;justify-content:center;padding:20px;z-index:99;overflow:auto}
+    .modal-bg.show{display:flex}
+    .modal{background:#fff;color:#111;border-radius:14px;padding:20px;width:100%;max-width:420px}
+    .modal h3{text-align:center}
+    .receipt{font-family:'Courier New',monospace;font-size:13px;line-height:1.5}
+    .receipt hr{border:0;border-top:1px dashed #999;margin:8px 0}
+    .receipt .center{text-align:center}.receipt .right{text-align:right}
+    .receipt table{width:100%;font-size:12.5px;min-width:0}.receipt th,.receipt td{padding:3px 0;border:0;color:#111}
+    @media(max-width:1000px){.pos{grid-template-columns:1fr}.sidebar{display:none}.prod-grid{grid-template-columns:repeat(2,1fr)}}
+    @media print{
+      body *{visibility:hidden}
+      #receiptModal, #receiptModal *{visibility:visible}
+      #receiptModal{position:absolute;left:0;top:0;width:100%;background:#fff;padding:0}
+      .no-print{display:none!important}
+    }
+  </style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">MS.<span>TECH</span><small>UNIVERSAL ERP</small></div>
+    <a class="nav-item" href="dashboard.html">📊 Dashboard</a>
+    <a class="nav-item" href="inventory.html">📦 Inventory</a>
+    <a class="nav-item" href="purchases.html">🛒 Purchases</a>
+    <a class="nav-item active" href="sales.html">🧾 Sales / POS</a>
+    <a class="nav-item" href="customers.html">👥 Customers</a>
+    <a class="nav-item" href="suppliers.html">🏭 Suppliers</a>
+    <a class="nav-item" href="expenses.html">💸 Expenses</a>
+    <a class="nav-item" href="accounts.html">🏦 Accounts</a>
+    <a class="nav-item" href="reports.html">📈 Reports</a>
+    <a class="nav-item" href="settings.html">⚙️ Settings</a>
+    <div style="margin-top:20px;border-top:1px solid rgba(255,255,255,.12);padding-top:14px">
+      <button class="btn" style="width:100%" onclick="window.location.href='dashboard.html'">← Back to Dashboard</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div><h1>🧾 Sales / POS</h1><p id="modeText">Loading…</p></div>
+      <div class="top-actions">
+        <button class="btn" onclick="showDailySummary()">📊 Daily Summary</button>
+        <button class="btn" onclick="openHistory()">🧾 All Sales</button>
+      </div>
+    </div>
+
+    <!-- ===== POS ===== -->
+    <section class="pos">
+      <!-- LEFT: Products -->
+      <div class="panel">
+        <div class="search-row">
+          <input id="searchInput" placeholder="🔍 Search product / Scan Barcode… (Enter = add)" oninput="renderProducts()" onkeydown="if(event.key==='Enter') barcodeAdd()" />
+          <button class="btn primary" onclick="barcodeAdd()">Add +</button>
+        </div>
+        <p style="color:#94a3b8;font-size:12.5px;margin-top:8px">Tip: Barcode scanner se scan karo — cursor isi box me rakho, Enter par product cart me aa jayega.</p>
+        <div class="prod-grid" id="prodGrid"></div>
+        <div class="empty" id="prodEmpty" style="display:none">No products found. Pehle <a href="inventory.html" style="color:#7dd3fc">Inventory</a> me product add karein.</div>
+      </div>
+
+      <!-- RIGHT: Cart / Bill -->
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <h3>🛒 Current Bill</h3>
+          <span style="font-size:13px;color:#94a3b8" id="invoiceNo">INV-…</span>
+        </div>
+
+        <label>Customer</label>
+        <select id="customerSelect"><option value="">Walk-in Customer</option></select>
+        <button class="btn small" style="margin-top:6px" onclick="addCustomerQuick()">+ New Customer (Quick)</button>
+
+        <div id="cartList" style="margin-top:12px;max-height:260px;overflow:auto"></div>
+        <div class="empty" id="cartEmpty">Cart khali hai. Left se product select karein.</div>
+
+        <div style="margin-top:12px">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            <div><label>Discount (Rs)</label><input id="billDiscount" type="number" min="0" step="0.01" value="0" oninput="calcBill()" /></div>
+            <div><label>Tax (Rs)</label><input id="billTax" type="number" min="0" step="0.01" value="0" oninput="calcBill()" /></div>
+          </div>
+          <div class="totals-row"><span>Subtotal</span><b id="t_sub">Rs 0</b></div>
+          <div class="totals-row"><span>Discount</span><span id="t_disc">Rs 0</span></div>
+          <div class="totals-row"><span>Tax</span><span id="t_tax">Rs 0</span></div>
+          <div class="totals-row grand"><span>Grand Total</span><span id="t_grand">Rs 0</span></div>
+
+          <label>Payment Method</label>
+          <div class="pay-methods">
+            <button type="button" id="payCash" class="active" onclick="setPayMethod('Cash')">💵 Cash</button>
+            <button type="button" id="payBank" onclick="setPayMethod('Bank')">🏦 Bank</button>
+            <button type="button" id="payCredit" onclick="setPayMethod('Credit')">📒 Credit</button>
+          </div>
+
+          <label>Paid Amount (Rs) — Credit par 0 bhi ho sakta hai</label>
+          <input id="paidAmount" type="number" min="0" step="0.01" value="0" oninput="calcBill()" />
+          <div class="totals-row"><span>Balance / Udhaar</span><b id="t_balance" style="color:#fcd34d">Rs 0</b></div>
+          <div class="totals-row"><span>Change Wapas</span><b id="t_change" style="color:#86efac">Rs 0</b></div>
+
+          <button class="btn primary big" style="margin-top:10px" id="checkoutBtn" onclick="checkout()">✅ Complete Sale & Print</button>
+          <button class="btn big" style="margin-top:8px;background:rgba(255,255,255,.08)" onclick="clearCart()">🗑️ Clear Cart</button>
+          <p id="checkoutError" style="color:#fda4af;font-size:13px;margin-top:8px;min-height:18px"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== TABS: History / Daily ===== -->
+    <div class="tabs">
+      <button id="tabHistory" class="active" onclick="switchTab('history')">Recent Sales</button>
+      <button id="tabDaily" onclick="switchTab('daily')">Daily Cash Summary</button>
+    </div>
+
+    <div class="panel" id="historyPanel" style="margin-top:12px;overflow-x:auto">
+      <table>
+        <thead><tr><th>Invoice</th><th>Date</th><th>Customer</th><th>Items</th><th>Total</th><th>Paid</th><th>Balance</th><th>Method</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody id="historyBody"></tbody>
+      </table>
+      <div class="empty" id="historyEmpty" style="display:none">Abhi koi sale nahi hui.</div>
+    </div>
+
+    <div class="panel" id="dailyPanel" style="margin-top:12px;display:none">
+      <h3>📊 Aaj ka Summary — <span id="dailyDate"></span></h3>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:14px">
+        <div style="background:rgba(255,255,255,.06);padding:14px;border-radius:12px"><div style="color:#94a3b8;font-size:13px">Today Sales</div><div style="font-size:20px;font-weight:800;margin-top:4px" id="d_sales">Rs 0</div></div>
+        <div style="background:rgba(255,255,255,.06);padding:14px;border-radius:12px"><div style="color:#94a3b8;font-size:13px">Cash Collected</div><div style="font-size:20px;font-weight:800;margin-top:4px" id="d_cash">Rs 0</div></div>
+        <div style="background:rgba(255,255,255,.06);padding:14px;border-radius:12px"><div style="color:#94a3b8;font-size:13px">Credit / Udhaar</div><div style="font-size:20px;font-weight:800;margin-top:4px;color:#fcd34d" id="d_credit">Rs 0</div></div>
+        <div style="background:rgba(255,255,255,.06);padding:14px;border-radius:12px"><div style="color:#94a3b8;font-size:13px">Invoices</div><div style="font-size:20px;font-weight:800;margin-top:4px" id="d_count">0</div></div>
+      </div>
+      <p style="color:#94a3b8;font-size:13px;margin-top:12px">Note: Ye summary aaj ki COMPLETED sales se banti hai. Cancelled sales is me nahi aati.</p>
+    </div>
+  </main>
+</div>
+
+<!-- ===== RECEIPT MODAL ===== -->
+<div class="modal-bg" id="receiptModalBg">
+  <div class="modal" id="receiptModal">
+    <div class="receipt" id="receiptContent"></div>
+    <div class="no-print" style="display:flex;gap:8px;margin-top:14px">
+      <button class="btn primary" style="flex:1;color:#fff;background:#0284c7;border:0;padding:11px;border-radius:10px;cursor:pointer" onclick="window.print()">🖨️ Print Receipt</button>
+      <button class="btn" style="flex:1;padding:11px;border-radius:10px;cursor:pointer" onclick="closeReceipt()">Close</button>
+    </div>
+    <p class="no-print" style="font-size:12px;color:#666;text-align:center;margin-top:8px">Thermal 58mm / 80mm ke liye browser Print me Paper Size select karein.</p>
+  </div>
+</div>
+
+<script>
+  // ============================================================
+  // POS LOGIC
+  // ============================================================
+  let products = [], customers = [], sales = [];
+  let cart = []; // { product_id, name, qty, rate, purchase_cost, stock_qty }
+  let payMethod = 'Cash';
+  let currentUser = null, isSupabase = false;
+  let lastSaleForReceipt = null;
+
+  const S_KEY='mstech_demo_sales', P_KEY='mstech_demo_products', C_KEY='mstech_demo_customers';
+
+  function loadDemo(key, fallback){
+    try{ const v=JSON.parse(localStorage.getItem(key)||'null'); if(Array.isArray(v)) return v; }catch(e){}
+    return fallback;
+  }
+  function saveDemo(key,val){ try{ localStorage.setItem(key, JSON.stringify(val)); }catch(e){} }
+
+  function fmt(n){ return 'Rs ' + Number(n||0).toLocaleString('en-PK'); }
+  function escapeHtml(s){ return String(s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function todayStr(){ return new Date().toISOString().slice(0,10); }
+
+  async function loadAll(){
+    if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+      const user = await mstechGetUser();
+      if (user) {
+        isSupabase = true; currentUser = user;
+        const [prRes, cRes, sRes] = await Promise.all([
+          supabaseClient.from('products').select('*').order('name'),
+          supabaseClient.from('customers').select('*').order('name'),
+          supabaseClient.from('sales').select('*').order('created_at',{ascending:false}).limit(50)
+        ]);
+        if(!prRes.error) products = prRes.data || [];
+        if(!cRes.error) customers = cRes.data || [];
+        if(!sRes.error) sales = sRes.data || [];
+        // Sale items for history count
+        const { data: items } = await supabaseClient.from('sale_items').select('*');
+        window._saleItems = items || [];
+        document.getElementById('modeText').textContent = '✅ Connected to Supabase — Real Data';
+        renderCustomers(); renderProducts(); renderHistory(); calcBill(); updateInvoiceNo();
+        return;
+      }
+    }
+    isSupabase = false;
+    document.getElementById('modeText').textContent = '⚠️ Demo Mode — Supabase keys set karne par Real Data aayega (js/config.js)';
+    products = loadDemo(P_KEY, [
+      { id:'d1', name:'iPhone Charging Cable', sku:'CAB-001', barcode:'123456789', purchase_price:450, sale_price:850, stock_qty:20 },
+      { id:'d2', name:'Samsung Galaxy Cover', sku:'COV-001', barcode:'987654321', purchase_price:300, sale_price:650, stock_qty:25 },
+      { id:'d3', name:'Earbuds Pro', sku:'EAR-001', barcode:'555666777', purchase_price:1800, sale_price:3200, stock_qty:10 }
+    ]);
+    customers = loadDemo(C_KEY, [{ id:'', name:'Walk-in Customer' }, { id:'c1', name:'Ahmed Khan', phone:'0300-1111111' }]);
+    sales = loadDemo(S_KEY, []);
+    window._saleItems = [];
+    renderCustomers(); renderProducts(); renderHistory(); calcBill(); updateInvoiceNo();
+  }
+
+  function updateInvoiceNo(){
+    const n = 1001 + sales.filter(s=> s.status!=='CANCELLED').length;
+    document.getElementById('invoiceNo').textContent = 'INV-' + n;
+    return 'INV-' + n;
+  }
+
+  function renderCustomers(){
+    const sel = document.getElementById('customerSelect');
+    sel.innerHTML = '<option value="">Walk-in Customer</option>' + customers.filter(c=>c.id).map(c=> '<option value="'+c.id+'">'+escapeHtml(c.name)+' '+(c.phone?('— '+c.phone):'')+'</option>').join('');
+  }
+
+  function renderProducts(){
+    const q = document.getElementById('searchInput').value.trim().toLowerCase();
+    const list = products.filter(p=>{
+      if(!q) return true;
+      return String(p.name||'').toLowerCase().includes(q) || String(p.sku||'').toLowerCase().includes(q) || String(p.barcode||'').toLowerCase().includes(q);
+    });
+    const grid = document.getElementById('prodGrid');
+    document.getElementById('prodEmpty').style.display = list.length ? 'none':'block';
+    grid.innerHTML = list.map(p=>{
+      const stock = Number(p.stock_qty||0);
+      const cls = stock===0 ? 'stock-out' : (stock<=Number(p.min_stock||0) ? 'stock-low' : 'stock-ok');
+      const label = stock===0 ? 'Out of Stock' : ('Stock: '+stock);
+      return '<div class="prod-card" onclick="addToCart(\''+p.id+'\')"><b>'+escapeHtml(p.name)+'</b><div class="meta">'+escapeHtml(p.sku||'')+' • '+escapeHtml(p.brand||'')+'</div><div class="price">'+fmt(p.sale_price)+'</div><div class="stock '+cls+'">'+label+'</div></div>';
+    }).join('');
+  }
+
+  // Barcode: Enter par exact barcode match -> cart
+  function barcodeAdd(){
+    const val = document.getElementById('searchInput').value.trim();
+    if(!val) return;
+    const found = products.find(p=> String(p.barcode||'').toLowerCase()===val.toLowerCase() || String(p.sku||'').toLowerCase()===val.toLowerCase());
+    if(found){ addToCart(found.id); document.getElementById('searchInput').value=''; renderProducts(); document.getElementById('searchInput').focus(); }
+    else { if(typeof mstechToast==='function') mstechToast('Barcode / SKU nahi mila: '+val); }
+  }
+
+  function addToCart(id){
+    const p = products.find(x=> String(x.id)===String(id));
+    if(!p) return;
+    if(Number(p.stock_qty||0) <= 0){ alert('"' + p.name + '" Out of Stock hai!'); return; }
+    const existing = cart.find(c=> String(c.product_id)===String(id));
+    if(existing){
+      if(existing.qty + 1 > Number(p.stock_qty||0)){ alert('Stock se zyada qty nahi de sakte. Available: '+p.stock_qty); return; }
+      existing.qty += 1;
+    } else {
+      cart.push({ product_id: p.id, name: p.name, qty: 1, rate: Number(p.sale_price||0), purchase_cost: Number(p.purchase_price||0), stock_qty: Number(p.stock_qty||0) });
+    }
+    renderCart(); calcBill();
+  }
+
+  function renderCart(){
+    const wrap = document.getElementById('cartList');
+    document.getElementById('cartEmpty').style.display = cart.length ? 'none':'block';
+    wrap.innerHTML = cart.map((c,i)=>{
+      return '<div class="cart-item"><div><b>'+escapeHtml(c.name)+'</b><div style="color:#94a3b8;font-size:12px">Stock: '+c.stock_qty+'</div>' +
+      '<div class="controls"><button class="qty-btn" onclick="changeQty('+i+',-1)">−</button><input class="qty" type="number" value="'+c.qty+'" min="1" onchange="setQty('+i+',this.value)" /><button class="qty-btn" onclick="changeQty('+i+',1)">+</button>' +
+      '<input class="price" type="number" value="'+c.rate+'" onchange="setRate('+i+',this.value)" title="Price edit" />' +
+      '<button class="qty-btn" style="color:#fda4af" onclick="removeItem('+i+')">✕</button></div></div>' +
+      '<div style="text-align:right"><b>'+fmt(c.qty*c.rate)+'</b></div></div>';
+    }).join('');
+  }
+  function changeQty(i, d){ const c=cart[i]; if(!c) return; const n=c.qty+d; if(n<1) return; if(n>c.stock_qty){ alert('Stock se zyada nahi. Available: '+c.stock_qty); return; } c.qty=n; renderCart(); calcBill(); }
+  function setQty(i, v){ const c=cart[i]; if(!c) return; const n=Number(v); if(isNaN(n)||n<1){ renderCart(); return; } if(n>c.stock_qty){ alert('Stock se zyada nahi. Available: '+c.stock_qty); c.qty=c.stock_qty; } else c.qty=n; renderCart(); calcBill(); }
+  function setRate(i, v){ const c=cart[i]; if(!c) return; const n=Number(v); if(isNaN(n)||n<0) return; c.rate=n; renderCart(); calcBill(); }
+  function removeItem(i){ cart.splice(i,1); renderCart(); calcBill(); }
+  function clearCart(){ cart=[]; renderCart(); calcBill(); document.getElementById('checkoutError').textContent=''; }
+
+  function setPayMethod(m){
+    payMethod = m;
+    ['Cash','Bank','Credit'].forEach(x=>{
+      document.getElementById('pay'+x).classList.toggle('active', x===m);
+    });
+    // Credit par paid 0 rehne do, Cash/Bank par full amount suggest karo
+    if(m!=='Credit'){
+      const grand = calcBill().grand;
+      if(Number(document.getElementById('paidAmount').value||0)===0) document.getElementById('paidAmount').value = grand;
+    }
+    calcBill();
+  }
+
+  function calcBill(){
+    let sub = 0;
+    cart.forEach(c=> sub += Number(c.qty)*Number(c.rate));
+    const disc = Number(document.getElementById('billDiscount').value||0);
+    const tax = Number(document.getElementById('billTax').value||0);
+    const grand = Math.max(0, sub - disc + tax);
+    const paid = Number(document.getElementById('paidAmount').value||0);
+    const balance = Math.max(0, grand - paid);
+    const change = Math.max(0, paid - grand);
+    document.getElementById('t_sub').textContent = fmt(sub);
+    document.getElementById('t_disc').textContent = fmt(disc);
+    document.getElementById('t_tax').textContent = fmt(tax);
+    document.getElementById('t_grand').textContent = fmt(grand);
+    document.getElementById('t_balance').textContent = fmt(balance);
+    document.getElementById('t_change').textContent = fmt(change);
+    return { sub, disc, tax, grand, paid, balance, change };
+  }
+
+  // ===== Checkout =====
+  async function checkout(){
+    const errEl = document.getElementById('checkoutError');
+    errEl.textContent = '';
+    if(!cart.length){ errEl.textContent='Cart khali hai. Pehle product add karein.'; return; }
+    // Stock double-check
+    for(const c of cart){
+      const p = products.find(x=> String(x.id)===String(c.product_id));
+      if(!p || Number(c.qty) > Number(p.stock_qty||0)){ errEl.textContent='Stock khatam: '+c.name+' (Available: '+(p?p.stock_qty:0)+')'; return; }
+    }
+    const { sub, disc, tax, grand, paid, balance } = calcBill();
+    const customerId = document.getElementById('customerSelect').value || null;
+    const customerName = customerId ? (customers.find(c=> String(c.id)===String(customerId))?.name || 'Walk-in Customer') : 'Walk-in Customer';
+    const invoiceNo = updateInvoiceNo();
+    // Duplicate invoice block
+    if(sales.some(s=> String(s.invoice_no)===invoiceNo && s.status!=='CANCELLED')){ errEl.textContent='Duplicate Invoice No. Page refresh karo.'; return; }
+
+    const btn = document.getElementById('checkoutBtn');
+    btn.disabled = true; btn.textContent = 'Processing…';
+
+    try {
+      if(isSupabase && currentUser){
+        const { data: sale, error: sErr } = await supabaseClient.from('sales').insert({
+          owner_id: currentUser.id, invoice_no: invoiceNo, customer_id: customerId, sale_date: todayStr(),
+          subtotal: sub, discount: disc, tax: tax, grand_total: grand, paid_amount: paid, balance: balance,
+          payment_method: payMethod, sale_type:'POS', status:'COMPLETED'
+        }).select().single();
+        if(sErr) throw sErr;
+
+        const dbItems = cart.map(c=> ({ owner_id: currentUser.id, sale_id: sale.id, product_id: c.product_id, qty: c.qty, rate: c.rate, purchase_cost: c.purchase_cost, total: c.qty*c.rate }));
+        const { error: iErr } = await supabaseClient.from('sale_items').insert(dbItems);
+        if(iErr) throw iErr;
+
+        if(paid>0) await supabaseClient.from('sale_payments').insert({ owner_id: currentUser.id, sale_id: sale.id, customer_id: customerId, amount: paid, payment_method: payMethod, payment_date: todayStr() });
+
+        // STOCK DECREASE + movement
+        for(const c of cart){
+          const p = products.find(x=> String(x.id)===String(c.product_id));
+          const newStock = Math.max(0, Number(p.stock_qty||0) - Number(c.qty));
+          await supabaseClient.from('products').update({ stock_qty: newStock }).eq('id', c.product_id);
+          await supabaseClient.from('stock_movements').insert({ owner_id: currentUser.id, product_id: c.product_id, movement_type:'SALE', qty_change: -Number(c.qty), stock_after: newStock, ref_type:'sale', ref_id: sale.id, note:'Sale '+invoiceNo });
+        }
+        if(typeof mstechLog==='function') mstechLog('CREATE_SALE','Sales', invoiceNo+' — '+fmt(grand));
+        lastSaleForReceipt = { invoice_no: invoiceNo, date: todayStr(), customer: customerName, items: cart.map(c=>({...c})), sub, disc, tax, grand, paid, balance, change: Math.max(0, paid-grand), method: payMethod };
+        await loadAll();
+      } else {
+        const newSale = { id:'s'+Date.now(), invoice_no: invoiceNo, customer_id: customerId, customer_name: customerName, sale_date: todayStr(),
+          subtotal: sub, discount: disc, tax, grand_total: grand, paid_amount: paid, balance, payment_method: payMethod, status:'COMPLETED', items: cart.map(c=>({...c})) };
+        sales.unshift(newSale);
+        cart.forEach(c=>{
+          const p = products.find(x=> String(x.id)===String(c.product_id));
+          if(p) p.stock_qty = Math.max(0, Number(p.stock_qty||0) - Number(c.qty));
+        });
+        saveDemo(S_KEY, sales); saveDemo(P_KEY, products);
+        lastSaleForReceipt = { invoice_no: invoiceNo, date: todayStr(), customer: customerName, items: cart.map(c=>({...c})), sub, disc, tax, grand, paid, balance, change: Math.max(0, paid-grand), method: payMethod };
+        renderProducts(); renderHistory();
+      }
+      // Cart clear + receipt
+      cart = []; renderCart();
+      document.getElementById('billDiscount').value = 0;
+      document.getElementById('billTax').value = 0;
+      document.getElementById('paidAmount').value = 0;
+      calcBill(); updateInvoiceNo();
+      showReceipt(lastSaleForReceipt);
+      if(typeof mstechToast==='function') mstechToast('✅ Sale completed! '+invoiceNo);
+    } catch(err){
+      errEl.textContent = 'Error: ' + (err.message||err);
+    } finally { btn.disabled=false; btn.textContent='✅ Complete Sale & Print'; }
+  }
+
+  // ===== Receipt =====
+  function showReceipt(s){
+    const rows = s.items.map(it=> '<tr><td>'+escapeHtml(it.name)+'<br><span style="color:#666">'+it.qty+' x '+fmt(it.rate)+'</span></td><td class="right">'+fmt(it.qty*it.rate)+'</td></tr>').join('');
+    document.getElementById('receiptContent').innerHTML =
+      '<div class="center"><b style="font-size:18px">MS.TECH</b><br>UNIVERSAL ERP<br>Smart Technology. Smarter Business.<br>Hall Road, Lahore • 0300-1234567</div><hr>' +
+      '<div>Invoice: <b>'+s.invoice_no+'</b><br>Date: '+s.date+'<br>Customer: '+escapeHtml(s.customer)+'<br>Payment: '+s.method+'</div><hr>' +
+      '<table><tr><th>Item</th><th class="right">Amount</th></tr>'+rows+'</table><hr>' +
+      '<div style="display:flex;justify-content:space-between"><span>Subtotal</span><span>'+fmt(s.sub)+'</span></div>' +
+      '<div style="display:flex;justify-content:space-between"><span>Discount</span><span>'+fmt(s.disc)+'</span></div>' +
+      '<div style="display:flex;justify-content:space-between"><span>Tax</span><span>'+fmt(s.tax)+'</span></div>' +
+      '<div style="display:flex;justify-content:space-between;font-size:16px"><b>Grand Total</b><b>'+fmt(s.grand)+'</b></div>' +
+      '<div style="display:flex;justify-content:space-between"><span>Paid</span><span>'+fmt(s.paid)+'</span></div>' +
+      '<div style="display:flex;justify-content:space-between"><span>Balance</span><span>'+fmt(s.balance)+'</span></div>' +
+      '<div style="display:flex;justify-content:space-between"><span>Change</span><span>'+fmt(s.change)+'</span></div><hr>' +
+      '<div class="center">Thank you for shopping with us!<br>Software by MS.TECH</div>';
+    document.getElementById('receiptModalBg').classList.add('show');
+  }
+  function closeReceipt(){ document.getElementById('receiptModalBg').classList.remove('show'); }
+
+  // ===== History =====
+  function historyItemsCount(saleId){
+    if(isSupabase) return (window._saleItems||[]).filter(i=> String(i.sale_id)===String(saleId)).length;
+    const s = sales.find(x=> String(x.id)===String(saleId));
+    return s?.items?.length || 0;
+  }
+  function customerNameOf(s){
+    if(s.customer_name) return s.customer_name;
+    if(!s.customer_id) return 'Walk-in Customer';
+    const c = customers.find(x=> String(x.id)===String(s.customer_id));
+    return c ? c.name : 'Walk-in Customer';
+  }
+  function renderHistory(){
+    const list = sales.slice(0, 30);
+    const tb = document.getElementById('historyBody');
+    document.getElementById('historyEmpty').style.display = list.length ? 'none':'block';
+    tb.innerHTML = list.map(s=>{
+      const pill = s.status==='CANCELLED' ? '<span class="pill red">Cancelled</span>' : (Number(s.balance||0)>0 ? '<span class="pill amber">Partial</span>' : '<span class="pill green">Paid</span>');
+      return '<tr><td><b>'+escapeHtml(s.invoice_no)+'</b></td><td>'+(s.sale_date||'')+'</td><td>'+escapeHtml(customerNameOf(s))+'</td><td>'+historyItemsCount(s.id)+'</td><td><b>'+fmt(s.grand_total)+'</b></td><td>'+fmt(s.paid_amount)+'</td><td>'+fmt(s.balance)+'</td><td>'+escapeHtml(s.payment_method||'')+'</td><td>'+pill+'</td>' +
+      '<td style="white-space:nowrap">' +
+      (s.status!=='CANCELLED' ? '<button class="btn small" onclick="viewReceipt(\''+s.id+'\')">🧾 Receipt</button> ' : '') +
+      (s.status!=='CANCELLED' ? '<button class="btn small green" onclick="collectPayment(\''+s.id+'\')">💰 Collect</button> ' : '') +
+      (s.status!=='CANCELLED' ? '<button class="btn small" onclick="saleReturn(\''+s.id+'\')">↩ Return</button> ' : '') +
+      (s.status!=='CANCELLED' ? '<button class="btn small danger" onclick="cancelSale(\''+s.id+'\')">Cancel</button>' : '') +
+      '</td></tr>';
+    }).join('');
+    // Daily summary
+    const todaySales = sales.filter(s=> s.sale_date===todayStr() && s.status!=='CANCELLED');
+    const tSales = todaySales.reduce((sum,s)=> sum+Number(s.grand_total||0),0);
+    const tPaid = todaySales.reduce((sum,s)=> sum+Number(s.paid_amount||0),0);
+    document.getElementById('dailyDate').textContent = new Date().toLocaleDateString('en-PK',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+    document.getElementById('d_sales').textContent = fmt(tSales);
+    document.getElementById('d_cash').textContent = fmt(tPaid);
+    document.getElementById('d_credit').textContent = fmt(tSales - tPaid);
+    document.getElementById('d_count').textContent = todaySales.length;
+  }
+
+  function switchTab(tab){
+    document.getElementById('tabHistory').classList.toggle('active', tab==='history');
+    document.getElementById('tabDaily').classList.toggle('active', tab==='daily');
+    document.getElementById('historyPanel').style.display = tab==='history' ? 'block':'none';
+    document.getElementById('dailyPanel').style.display = tab==='daily' ? 'block':'none';
+  }
+  function showDailySummary(){ switchTab('daily'); document.getElementById('dailyPanel').scrollIntoView({behavior:'smooth'}); }
+  function openHistory(){ switchTab('history'); document.getElementById('historyPanel').scrollIntoView({behavior:'smooth'}); }
+
+  // ===== Receipt from history =====
+  async function viewReceipt(id){
+    const s = sales.find(x=> String(x.id)===String(id));
+    if(!s) return;
+    let items = [];
+    if(isSupabase && currentUser){
+      const { data } = await supabaseClient.from('sale_items').select('*').eq('sale_id', id);
+      // Product names ke liye products se match
+      items = (data||[]).map(it=>{
+        const p = products.find(x=> String(x.id)===String(it.product_id));
+        return { name: p ? p.name : 'Product', qty: it.qty, rate: it.rate };
+      });
+    } else {
+      items = (s.items||[]).map(it=> ({ name: it.name, qty: it.qty, rate: it.rate }));
+    }
+    showReceipt({ invoice_no: s.invoice_no, date: s.sale_date, customer: customerNameOf(s), items, sub: s.subtotal, disc: s.discount, tax: s.tax, grand: s.grand_total, paid: s.paid_amount, balance: s.balance, change: Math.max(0, Number(s.paid_amount)-Number(s.grand_total)), method: s.payment_method });
+  }
+
+  // ===== Collect Balance =====
+  async function collectPayment(id){
+    const s = sales.find(x=> String(x.id)===String(id));
+    if(!s) return;
+    if(Number(s.balance||0)<=0){ alert('Is sale ka koi balance baqi nahi.'); return; }
+    const val = prompt('Collect Payment for ' + s.invoice_no + '\nBaqi Balance: ' + fmt(s.balance) + '\n\nKitni payment leni hai?', s.balance);
+    if(val===null) return;
+    const amt = Number(val);
+    if(isNaN(amt)||amt<=0||amt>Number(s.balance)){ alert('Valid amount likhein.'); return; }
+    if(isSupabase && currentUser){
+      const newPaid = Number(s.paid_amount)+amt;
+      await supabaseClient.from('sales').update({ paid_amount:newPaid, balance: Number(s.grand_total)-newPaid }).eq('id', id);
+      await supabaseClient.from('sale_payments').insert({ owner_id: currentUser.id, sale_id: id, customer_id: s.customer_id, amount: amt, payment_method:'Cash', payment_date: todayStr() });
+      await loadAll();
+    } else {
+      s.paid_amount = Number(s.paid_amount)+amt;
+      s.balance = Number(s.grand_total)-Number(s.paid_amount);
+      saveDemo(S_KEY, sales); renderHistory();
+    }
+    if(typeof mstechToast==='function') mstechToast('✅ Payment collected: '+fmt(amt));
+  }
+
+  // ===== Sale Return (stock wapas) =====
+  async function saleReturn(id){
+    const s = sales.find(x=> String(x.id)===String(id));
+    if(!s) return;
+    if(!confirm('Sale Return:\n"'+s.invoice_no+'" ki poori sale wapas karni hai?\nStock wapas barh jayega.')) return;
+    // Full return = cancel jaisa, lekin return ka record bhi banega
+    await cancelSale(id, true);
+  }
+
+  // ===== Cancel Sale (stock wapas, accounts se nikal jayegi) =====
+  async function cancelSale(id, isReturn=false){
+    const s = sales.find(x=> String(x.id)===String(id));
+    if(!s) return;
+    if(!isReturn && !confirm('Kya "'+s.invoice_no+'" ko CANCEL karna hai?\nStock wapas barh jayega aur ye sale reports me nahi aayegi.')) return;
+
+    if(isSupabase && currentUser){
+      const { data: items } = await supabaseClient.from('sale_items').select('*').eq('sale_id', id);
+      for(const it of (items||[])){
+        const p = products.find(x=> String(x.id)===String(it.product_id));
+        if(!p) continue;
+        const newStock = Number(p.stock_qty||0) + Number(it.qty);
+        await supabaseClient.from('products').update({ stock_qty: newStock }).eq('id', it.product_id);
+        await supabaseClient.from('stock_movements').insert({ owner_id: currentUser.id, product_id: it.product_id, movement_type:'SALE_RETURN', qty_change: Number(it.qty), stock_after: newStock, ref_type:'sale_return', ref_id: id, note:'Return/Cancel Sale '+s.invoice_no });
+        await supabaseClient.from('returns').insert({ owner_id: currentUser.id, return_type:'SALE_RETURN', ref_id: id, product_id: it.product_id, qty: it.qty, amount: it.total, reason: isReturn?'Customer Return':'Sale Cancelled', return_date: todayStr() });
+      }
+      await supabaseClient.from('sales').update({ status:'CANCELLED' }).eq('id', id);
+      await loadAll();
+    } else {
+      (s.items||[]).forEach(it=>{
+        const p = products.find(x=> String(x.id)===String(it.product_id));
+        if(p) p.stock_qty = Number(p.stock_qty||0) + Number(it.qty);
+      });
+      s.status='CANCELLED';
+      saveDemo(S_KEY, sales); saveDemo(P_KEY, products);
+      renderProducts(); renderHistory();
+    }
+    if(typeof mstechToast==='function') mstechToast(isReturn ? '↩ Sale returned, stock restored.' : 'Sale cancelled, stock restored.');
+  }
+
+  // ===== Quick Customer =====
+  async function addCustomerQuick(){
+    const name = prompt('New Customer ka naam likhein:');
+    if(!name || !name.trim()) return;
+    const phone = prompt('Phone (optional):') || '';
+    if(isSupabase && currentUser){
+      const { error } = await supabaseClient.from('customers').insert({ owner_id: currentUser.id, name: name.trim(), phone: phone.trim() });
+      if(error){ alert('Error: '+error.message); return; }
+      await loadAll();
+    } else {
+      customers.unshift({ id:'c'+Date.now(), name: name.trim(), phone: phone.trim() });
+      saveDemo(C_KEY, customers); renderCustomers();
+      document.getElementById('customerSelect').value = customers[0].id;
+    }
+    if(typeof mstechToast==='function') mstechToast('✅ Customer added!');
+  }
+
+  // Focus search on load
+  window.addEventListener('load', ()=>{ setTimeout(()=> document.getElementById('searchInput').focus(), 300); });
+
+  loadAll();
+</script>
+</body>
+</html>
