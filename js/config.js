@@ -22,7 +22,7 @@ const SUPABASE_ANON_KEY = "sb_publishable_EPEnuBUO7Zi0Z88IvZ_SaQ_BUksItM7";
 // ---- 2. Supabase Client banana ----
 // Ye file har page par sabse pehle load hogi, supabase-js CDN ke baad.
 // Har HTML me is tarah add karna hai:
-//   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+//   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 //   <script src="js/config.js"></script>
 let supabaseClient = null;
 
