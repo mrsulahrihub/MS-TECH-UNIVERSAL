@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<!-- ============================================================
+  MS.TECH Universal ERP
+  File 10: reports.html — Reports & Profit / Loss
+  Step 11: Reports
+  Features:
+  - Date Range Filter (Today / This Week / This Month / Custom)
+  - Profit & Loss (P&L): Sales - COGS - Expenses = Net Profit
+  - Sales Report (by Product, by Customer, by Payment Method)
+  - Purchase Report, Expense Report (by Category)
+  - Stock Report (In Stock / Low Stock / Out of Stock)
+  - Customer Outstanding / Supplier Payable Summary
+  - Print Report + Export CSV (har table ka)
+  Data: Supabase > sales, sale_items, purchases, purchase_items,
+  expenses, products, customers, suppliers, accounts
+  Agar Supabase nahi hai to Demo Mode (localStorage).
+  COGS = sale_items.purchase_cost * qty (jo sale ke waqt save hua)
+============================================================ -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reports — MS.TECH Universal ERP</title>
+  <link rel="stylesheet" href="assets/css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script src="js/shop-context.js"></script>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+    body{background:#0b1220;color:#fff;min-height:100vh}
+    a{color:inherit;text-decoration:none}
+    .layout{display:flex;min-height:100vh}
+    .sidebar{width:250px;flex-shrink:0;background:rgba(255,255,255,.06);border-right:1px solid rgba(255,255,255,.12);padding:20px 14px;position:sticky;top:0;height:100vh}
+    .brand{font-weight:900;font-size:22px;padding:4px 10px 14px}.brand span{color:#38bdf8}
+    .brand small{display:block;font-size:10px;letter-spacing:2px;color:#94a3b8;margin-top:2px}
+    .nav-item{display:flex;gap:10px;padding:11px 12px;border-radius:11px;color:#cbd5e1;font-size:14px}
+    .nav-item:hover{background:rgba(255,255,255,.08)}.nav-item.active{background:#0284c7;color:#fff;font-weight:600}
+    .main{flex:1;padding:22px;min-width:0}
+    .topbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+    .topbar h1{font-size:24px}.topbar p{color:#94a3b8;font-size:13px}
+    .top-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+    .btn{padding:10px 16px;border-radius:11px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;cursor:pointer;font-size:13.5px}
+    .btn.primary{background:#0284c7;border-color:#0284c7;font-weight:600}
+    .btn.small{padding:7px 11px;font-size:12.5px}
+    input,select{padding:11px 12px;border-radius:11px;border:1px solid #334155;background:#1e293b;color:#fff;outline:none;font-size:14px;width:100%}
+    input:focus,select:focus{border-color:#38bdf8}
+    label{display:block;font-size:13px;color:#cbd5e1;margin:0 0 6px}
+    .filters{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:16px}
+    .filters>div{flex:1;min-width:140px}
+    .quick{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+    .quick button{padding:9px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#fff;cursor:pointer}
+    .quick button.active{background:#0284c7;border-color:#0284c7}
+    .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
+    .stat{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px}
+    .stat .l{font-size:13px;color:#94a3b8}.stat .v{font-size:22px;font-weight:800;margin-top:6px}
+    .panel{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:16px;overflow-x:auto;margin-bottom:14px}
+    .panel-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+    table{width:100%;border-collapse:collapse;font-size:13.5px;min-width:680px}
+    th{text-align:left;color:#94a3b8;padding:10px 8px;border-bottom:1px solid rgba(255,255,255,.12)}
+    td{padding:10px 8px;border-bottom:1px solid rgba(255,255,255,.07)}
+    .pl-row{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:14px}
+    .pl-row.total{border-top:2px solid rgba(255,255,255,.25);border-bottom:0;font-weight:800;font-size:16px}
+    .pill{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px}
+    .pill.green{background:rgba(34,197,94,.2);color:#86efac}.pill.amber{background:rgba(245,158,11,.2);color:#fcd34d}.pill.red{background:rgba(244,63,94,.2);color:#fda4af}
+    .empty{padding:26px;text-align:center;color:#94a3b8}
+    .tabs{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+    .tabs button{padding:9px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#fff;cursor:pointer}
+    .tabs button.active{background:#0284c7;border-color:#0284c7}
+    @media(max-width:900px){.sidebar{display:none}.stats{grid-template-columns:1fr 1fr}}
+    @media print{
+      body{background:#fff;color:#000}
+      .sidebar,.no-print{display:none!important}
+      .main{padding:0}
+      .panel,.stat{background:#fff!important;color:#000;border:1px solid #ccc}
+      th,td{color:#000!important;border-color:#ddd!important}
+      .pl-row{color:#000!important}
+    }
+  </style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">MS.<span>TECH</span><small>UNIVERSAL ERP</small></div>
+    <a class="nav-item" href="dashboard.html">📊 Dashboard</a>
+    <a class="nav-item" href="inventory.html">📦 Inventory</a>
+    <a class="nav-item" href="purchases.html">🛒 Purchases</a>
+    <a class="nav-item" href="sales.html">🧾 Sales / POS</a>
+    <a class="nav-item" href="customers.html">👥 Customers</a>
+    <a class="nav-item" href="suppliers.html">🏭 Suppliers</a>
+    <a class="nav-item" href="expenses.html">💸 Expenses</a>
+    <a class="nav-item" href="accounts.html">🏦 Accounts</a>
+    <a class="nav-item active" href="reports.html">📈 Reports</a>
+    <a class="nav-item" href="settings.html">⚙️ Settings</a>
+    <div style="margin-top:20px;border-top:1px solid rgba(255,255,255,.12);padding-top:14px">
+      <button class="btn" style="width:100%" onclick="window.location.href='dashboard.html'">← Back to Dashboard</button>
+    </div>
+  </aside>
+
+  <main class="main" id="printArea">
+    <div class="topbar">
+      <div><h1>📈 Reports</h1><p id="modeText">Loading…</p></div>
+      <div class="top-actions no-print">
+        <button class="btn" onclick="exportAllCSV()">⬇ Export All CSV</button>
+        <button class="btn primary" onclick="window.print()">🖨️ Print Report</button>
+      </div>
+    </div>
+
+    <!-- DATE FILTER -->
+    <div class="quick no-print">
+      <button id="qToday" onclick="setQuick('today')">Today</button>
+      <button id="qWeek" onclick="setQuick('week')">This Week</button>
+      <button id="qMonth" class="active" onclick="setQuick('month')">This Month</button>
+      <button id="qAll" onclick="setQuick('all')">All Time</button>
+    </div>
+    <div class="filters no-print">
+      <div><label>From Date</label><input id="fromDate" type="date" onchange="renderAll()" /></div>
+      <div><label>To Date</label><input id="toDate" type="date" onchange="renderAll()" /></div>
+      <div style="flex:0 0 auto"><label>&nbsp;</label><button class="btn primary" onclick="renderAll()">Apply Filter</button></div>
+    </div>
+    <p style="color:#94a3b8;font-size:13px;margin-bottom:14px" id="rangeText"></p>
+
+    <!-- TOP STATS -->
+    <section class="stats">
+      <div class="stat"><div class="l">Total Sales</div><div class="v" id="stSales">Rs 0</div><div style="color:#94a3b8;font-size:12px" id="stSalesCount"></div></div>
+      <div class="stat"><div class="l">Total Purchases</div><div class="v" id="stPurchases">Rs 0</div><div style="color:#94a3b8;font-size:12px" id="stPurCount"></div></div>
+      <div class="stat"><div class="l">Total Expenses</div><div class="v" style="color:#fda4af" id="stExpenses">Rs 0</div></div>
+      <div class="stat"><div class="l">Net Profit</div><div class="v" id="stProfit">Rs 0</div><div style="color:#94a3b8;font-size:12px" id="stMargin"></div></div>
+    </section>
+
+    <!-- TABS -->
+    <div class="tabs no-print">
+      <button id="tabPL" class="active" onclick="switchTab('pl')">📊 Profit & Loss</button>
+      <button id="tabSales" onclick="switchTab('sales')">🧾 Sales Report</button>
+      <button id="tabPurchases" onclick="switchTab('purchases')">🛒 Purchase Report</button>
+      <button id="tabExpenses" onclick="switchTab('expenses')">💸 Expense Report</button>
+      <button id="tabStock" onclick="switchTab('stock')">📦 Stock Report</button>
+      <button id="tabDues" onclick="switchTab('dues')">💰 Dues (Udhaar)</button>
+    </div>
+
+    <!-- P&L -->
+    <div id="panelPL">
+      <div class="panel">
+        <div class="panel-head"><h3>📊 Profit & Loss Statement</h3><button class="btn small no-print" onclick="exportCSV('pl')">⬇ Export P&L CSV</button></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+          <div>
+            <h4 style="margin-bottom:8px;color:#86efac">Income</h4>
+            <div class="pl-row"><span>Total Sales (Gross)</span><b id="pl_sales">Rs 0</b></div>
+            <div class="pl-row"><span>Less: Discount Given</span><span id="pl_discount">Rs 0</span></div>
+            <div class="pl-row"><span>Net Sales</span><b id="pl_net_sales">Rs 0</b></div>
+            <h4 style="margin:16px 0 8px;color:#fda4af">Cost of Goods Sold (COGS)</h4>
+            <div class="pl-row"><span>Purchase Cost of Items Sold</span><span id="pl_cogs">Rs 0</span></div>
+            <div class="pl-row"><span>Gross Profit</span><b id="pl_gross" style="color:#86efac">Rs 0</b></div>
+          </div>
+          <div>
+            <h4 style="margin-bottom:8px;color:#fda4af">Expenses</h4>
+            <div id="pl_expenses_list"></div>
+            <div class="pl-row"><span>Total Expenses</span><b id="pl_exp_total">Rs 0</b></div>
+            <div class="pl-row total"><span>Net Profit / (Loss)</span><b id="pl_net">Rs 0</b></div>
+            <p style="color:#94a3b8;font-size:12.5px;margin-top:8px" id="pl_note"></p>
+          </div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3 style="margin-bottom:10px">📈 Sales vs Expenses (Daily)</h3>
+        <canvas id="plChart" height="90"></canvas>
+      </div>
+    </div>
+
+    <!-- SALES REPORT -->
+    <div id="panelSales" style="display:none">
+      <div class="panel">
+        <div class="panel-head"><h3>🧾 Sales by Product</h3><button class="btn small no-print" onclick="exportCSV('sales_product')">⬇ Export CSV</button></div>
+        <table><thead><tr><th>Product</th><th>Qty Sold</th><th>Revenue</th><th>Cost</th><th>Profit</th><th>Margin</th></tr></thead><tbody id="salesByProduct"></tbody></table>
+        <div class="empty" id="salesProdEmpty" style="display:none">Is period me koi sale nahi.</div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h3>👥 Sales by Customer</h3><button class="btn small no-print" onclick="exportCSV('sales_customer')">⬇ Export CSV</button></div>
+        <table><thead><tr><th>Customer</th><th>Invoices</th><th>Total Sales</th><th>Paid</th><th>Outstanding</th></tr></thead><tbody id="salesByCustomer"></tbody></table>
+      </div>
+      <div class="panel">
+        <h3 style="margin-bottom:10px">💳 Sales by Payment Method</h3>
+        <div id="salesByMethod"></div>
+      </div>
+    </div>
+
+    <!-- PURCHASE REPORT -->
+    <div id="panelPurchases" style="display:none">
+      <div class="panel">
+        <div class="panel-head"><h3>🛒 Purchase Report</h3><button class="btn small no-print" onclick="exportCSV('purchases')">⬇ Export CSV</button></div>
+        <table><thead><tr><th>Date</th><th>Invoice</th><th>Supplier</th><th>Total</th><th>Paid</th><th>Balance</th></tr></thead><tbody id="purchaseList"></tbody></table>
+        <div class="empty" id="purEmpty" style="display:none">Is period me koi purchase nahi.</div>
+      </div>
+      <div class="panel">
+        <h3 style="margin-bottom:10px">🏭 Purchases by Supplier</h3>
+        <div id="purBySupplier"></div>
+      </div>
+    </div>
+
+    <!-- EXPENSE REPORT -->
+    <div id="panelExpenses" style="display:none">
+      <div class="panel">
+        <div class="panel-head"><h3>💸 Expense Report</h3><button class="btn small no-print" onclick="exportCSV('expenses')">⬇ Export CSV</button></div>
+        <table><thead><tr><th>Date</th><th>Title</th><th>Category</th><th>Method</th><th>Amount</th></tr></thead><tbody id="expenseList"></tbody></table>
+        <div class="empty" id="expEmpty" style="display:none">Is period me koi expense nahi.</div>
+      </div>
+      <div class="panel">
+        <h3 style="margin-bottom:10px">📊 Expenses by Category</h3>
+        <div id="expByCat"></div>
+      </div>
+    </div>
+
+    <!-- STOCK REPORT -->
+    <div id="panelStock" style="display:none">
+      <div class="panel">
+        <div class="panel-head"><h3>📦 Stock Report</h3><button class="btn small no-print" onclick="exportCSV('stock')">⬇ Export CSV</button></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px" class="no-print">
+          <input id="stockSearch" placeholder="🔍 Search product…" oninput="renderStock()" style="flex:1;min-width:180px" />
+          <select id="stockFilter" onchange="renderStock()" style="flex:0 0 180px"><option value="">All Stock</option><option value="low">Low Stock</option><option value="out">Out of Stock</option><option value="ok">In Stock</option></select>
+        </div>
+        <table><thead><tr><th>Product</th><th>SKU</th><th>Stock</th><th>Min Stock</th><th>Cost Price</th><th>Sale Price</th><th>Stock Value (Cost)</th><th>Status</th></tr></thead><tbody id="stockList"></tbody></table>
+      </div>
+    </div>
+
+    <!-- DUES -->
+    <div id="panelDues" style="display:none">
+      <div class="panel">
+        <h3 style="margin-bottom:10px">👥 Customer Outstanding — Paise Lene Hain</h3>
+        <table><thead><tr><th>Customer</th><th>Phone</th><th>Total Sales</th><th>Paid</th><th>Outstanding</th></tr></thead><tbody id="duesCustomers"></tbody></table>
+      </div>
+      <div class="panel">
+        <h3 style="margin-bottom:10px">🏭 Supplier Payable — Paise Dene Hain</h3>
+        <table><thead><tr><th>Supplier</th><th>Phone</th><th>Total Purchases</th><th>Paid</th><th>Payable</th></tr></thead><tbody id="duesSuppliers"></tbody></table>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+  // ============================================================
+  // REPORTS LOGIC
+  // ============================================================
+  let sales=[], saleItems=[], purchases=[], expenses=[], products=[], customers=[], suppliers=[];
+  let currentUser=null, isSupabase=false, chart=null;
+  let currentTab='pl', currentFrom='', currentTo='';
+
+  function loadDemo(key, fb){ try{ const v=JSON.parse(localStorage.getItem(key)||'null'); if(Array.isArray(v)) return v; }catch(e){} return fb; }
+  function fmt(n){ return 'Rs ' + Number(n||0).toLocaleString('en-PK'); }
+  function escapeHtml(s){ return String(s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function todayStr(){ return new Date().toISOString().slice(0,10); }
+  function inRange(dateStr){
+    if(!dateStr) return true;
+    const d = String(dateStr).slice(0,10);
+    if(currentFrom && d < currentFrom) return false;
+    if(currentTo && d > currentTo) return false;
+    return true;
+  }
+
+  async function loadAll(){
+    if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+      const user = await mstechGetUser();
+      if (user) {
+        isSupabase = true; currentUser = user;
+        const [sRes, siRes, pRes, eRes, prRes, cRes, supRes] = await Promise.all([
+          supabaseClient.from('sales').select('*').order('sale_date'),
+          supabaseClient.from('sale_items').select('*'),
+          supabaseClient.from('purchases').select('*').order('purchase_date'),
+          supabaseClient.from('expenses').select('*').order('expense_date'),
+          supabaseClient.from('products').select('*').order('name'),
+          supabaseClient.from('customers').select('*').order('name'),
+          supabaseClient.from('suppliers').select('*').order('name')
+        ]);
+        if(!sRes.error) sales = sRes.data||[];
+        if(!siRes.error) saleItems = siRes.data||[];
+        if(!pRes.error) purchases = pRes.data||[];
+        if(!eRes.error) expenses = eRes.data||[];
+        if(!prRes.error) products = prRes.data||[];
+        if(!cRes.error) customers = cRes.data||[];
+        if(!supRes.error) suppliers = supRes.data||[];
+        document.getElementById('modeText').textContent = '✅ Connected to Supabase — Real Data';
+        setQuick('month'); return;
+      }
+    }
+    isSupabase = false;
+    document.getElementById('modeText').textContent = '⚠️ Demo Mode — Supabase keys set karne par Real Data aayega';
+    products = loadDemo('mstech_demo_products', [
+      { id:'d1', name:'iPhone Charging Cable', sku:'CAB-001', purchase_price:450, sale_price:850, stock_qty:20, min_stock:10 },
+      { id:'d2', name:'Samsung Galaxy Cover', sku:'COV-001', purchase_price:300, sale_price:650, stock_qty:25, min_stock:10 }
+    ]);
+    customers = loadDemo('mstech_demo_customers', [{ id:'c1', name:'Ahmed Khan', phone:'0300-1111111', opening_balance:0 }]);
+    suppliers = loadDemo('mstech_demo_suppliers', [{ id:'s1', name:'Ahmed Traders', phone:'0300-1234567', opening_balance:0 }]);
+    sales = loadDemo('mstech_demo_sales', []);
+    purchases = loadDemo('mstech_demo_purchases', []);
+    expenses = loadDemo('mstech_demo_expenses', []);
+    // Demo sale_items: sales ke andar items se banao
+    saleItems = [];
+    sales.forEach(s=> (s.items||[]).forEach(it=> saleItems.push({ sale_id: s.id, product_id: it.product_id, qty: it.qty, rate: it.rate, purchase_cost: it.purchase_cost||0, total: it.qty*it.rate })));
+    setQuick('month');
+  }
+
+  function setQuick(type){
+    const today = new Date();
+    const t = todayStr();
+    ['Today','Week','Month','All'].forEach(x=> document.getElementById('q'+x).classList.remove('active'));
+    if(type==='today'){ currentFrom=t; currentTo=t; document.getElementById('qToday').classList.add('active'); }
+    else if(type==='week'){
+      const d = new Date(today); d.setDate(d.getDate()-6);
+      currentFrom = d.toISOString().slice(0,10); currentTo=t; document.getElementById('qWeek').classList.add('active');
+    }
+    else if(type==='month'){ currentFrom = t.slice(0,7)+'-01'; currentTo=t; document.getElementById('qMonth').classList.add('active'); }
+    else { currentFrom=''; currentTo=''; document.getElementById('qAll').classList.add('active'); }
+    document.getElementById('fromDate').value = currentFrom;
+    document.getElementById('toDate').value = currentTo;
+    renderAll();
+  }
+
+  function switchTab(tab){
+    currentTab = tab;
+    ['pl','sales','purchases','expenses','stock','dues'].forEach(t=>{
+      document.getElementById('tab'+t.charAt(0).toUpperCase()+t.slice(1)).classList.toggle('active', t===tab);
+      document.getElementById('panel'+t.charAt(0).toUpperCase()+t.slice(1)).style.display = t===tab ? 'block':'none';
+    });
+    renderAll();
+  }
+  // Tab IDs: tabPL, tabSales... — upar wale loop me 'pl' -> 'Pl' hoga, fix:
+  // (switchTab ko sahi IDs se dobara likha)
+  function switchTabFixed(tab){
+    currentTab = tab;
+    const map = { pl:'PL', sales:'Sales', purchases:'Purchases', expenses:'Expenses', stock:'Stock', dues:'Dues' };
+    Object.keys(map).forEach(k=>{
+      document.getElementById('tab'+map[k]).classList.toggle('active', k===tab);
+      document.getElementById('panel'+map[k]).style.display = k===tab ? 'block':'none';
+    });
+    renderAll();
+  }
+  // Original switchTab ko fixed wale se replace karo
+  switchTab = switchTabFixed;
+
+  function calcPL(){
+    const fSales = sales.filter(s=> s.status!=='CANCELLED' && inRange(s.sale_date));
+    const fPur = purchases.filter(p=> p.status!=='CANCELLED' && inRange(p.purchase_date));
+    const fExp = expenses.filter(e=> inRange(e.expense_date));
+    const grossSales = fSales.reduce((s,x)=> s+Number(x.subtotal||x.grand_total||0),0);
+    const discount = fSales.reduce((s,x)=> s+Number(x.discount||0),0);
+    const tax = fSales.reduce((s,x)=> s+Number(x.tax||0),0);
+    const netSales = fSales.reduce((s,x)=> s+Number(x.grand_total||0),0);
+    // COGS: is period ki sales ke items ka purchase_cost
+    const saleIds = new Set(fSales.map(s=> s.id));
+    let cogs = 0;
+    saleItems.forEach(it=>{
+      if(saleIds.has(it.sale_id)) cogs += Number(it.qty||0) * Number(it.purchase_cost||0);
+    });
+    // Demo me sale_items me sale_id demo sales se match hoga
+    const grossProfit = netSales - cogs;
+    const expTotal = fExp.reduce((s,x)=> s+Number(x.amount||0),0);
+    const netProfit = grossProfit - expTotal;
+    const purTotal = fPur.reduce((s,x)=> s+Number(x.grand_total||0),0);
+    return { fSales, fPur, fExp, grossSales, discount, tax, netSales, cogs, grossProfit, expTotal, netProfit, purTotal };
+  }
+
+  function renderAll(){
+    currentFrom = document.getElementById('fromDate').value;
+    currentTo = document.getElementById('toDate').value;
+    const pl = calcPL();
+    document.getElementById('rangeText').textContent = (currentFrom||'Start') + ' se ' + (currentTo||'aaj tak') + ' — ' + pl.fSales.length + ' sales, ' + pl.fPur.length + ' purchases, ' + pl.fExp.length + ' expenses';
+
+    document.getElementById('stSales').textContent = fmt(pl.netSales);
+    document.getElementById('stSalesCount').textContent = pl.fSales.length + ' invoices';
+    document.getElementById('stPurchases').textContent = fmt(pl.purTotal);
+    document.getElementById('stPurCount').textContent = pl.fPur.length + ' invoices';
+    document.getElementById('stExpenses').textContent = fmt(pl.expTotal);
+    const profitEl = document.getElementById('stProfit');
+    profitEl.textContent = fmt(pl.netProfit);
+    profitEl.style.color = pl.netProfit>=0 ? '#86efac' : '#fda4af';
+    document.getElementById('stMargin').textContent = pl.netSales>0 ? 'Margin: ' + ((pl.netProfit/pl.netSales)*100).toFixed(1) + '%' : 'Margin: 0%';
+
+    // P&L
+    document.getElementById('pl_sales').textContent = fmt(pl.grossSales);
+    document.getElementById('pl_discount').textContent = '− ' + fmt(pl.discount);
+    document.getElementById('pl_net_sales').textContent = fmt(pl.netSales);
+    document.getElementById('pl_cogs').textContent = fmt(pl.cogs);
+    document.getElementById('pl_gross').textContent = fmt(pl.grossProfit);
+    const byCat = {};
+    pl.fExp.forEach(e=>{ byCat[e.category||'Other'] = (byCat[e.category||'Other']||0)+Number(e.amount||0); });
+    document.getElementById('pl_expenses_list').innerHTML = Object.entries(byCat).sort((a,b)=>b[1]-a[1]).map(([c,a])=> '<div class="pl-row"><span>'+escapeHtml(c)+'</span><span>'+fmt(a)+'</span></div>').join('') || '<p style="color:#94a3b8;font-size:13px">Koi expense nahi.</p>';
+    document.getElementById('pl_exp_total').textContent = fmt(pl.expTotal);
+    const netEl = document.getElementById('pl_net');
+    netEl.textContent = fmt(pl.netProfit);
+    netEl.style.color = pl.netProfit>=0 ? '#86efac' : '#fda4af';
+    document.getElementById('pl_note').textContent = pl.netProfit>=0 ? '✅ Is period me business profit me hai.' : '⚠️ Is period me business loss me hai. Expenses ya COGS check karein.';
+
+    renderSalesReport(pl);
+    renderPurchaseReport(pl);
+    renderExpenseReport(pl);
+    renderStock();
+    renderDues();
+    renderChart(pl);
+  }
+
+  function renderSalesReport(pl){
+    // By Product
+    const byProd = {};
+    const saleIds = new Set(pl.fSales.map(s=> s.id));
+    saleItems.forEach(it=>{
+      if(!saleIds.has(it.sale_id)) return;
+      const p = products.find(x=> String(x.id)===String(it.product_id));
+      const name = p ? p.name : 'Product';
+      if(!byProd[name]) byProd[name] = { qty:0, rev:0, cost:0 };
+      byProd[name].qty += Number(it.qty||0);
+      byProd[name].rev += Number(it.total|| (it.qty*it.rate) || 0);
+      byProd[name].cost += Number(it.qty||0) * Number(it.purchase_cost||0);
+    });
+    const prodRows = Object.entries(byProd).sort((a,b)=> b[1].rev-a[1].rev);
+    document.getElementById('salesByProduct').innerHTML = prodRows.map(([name, v])=>{
+      const profit = v.rev - v.cost;
+      const margin = v.rev>0 ? ((profit/v.rev)*100).toFixed(1)+'%' : '0%';
+      return '<tr><td><b>'+escapeHtml(name)+'</b></td><td>'+v.qty+'</td><td>'+fmt(v.rev)+'</td><td>'+fmt(v.cost)+'</td><td style="color:'+(profit>=0?'#86efac':'#fda4af')+'"><b>'+fmt(profit)+'</b></td><td>'+margin+'</td></tr>';
+    }).join('');
+    document.getElementById('salesProdEmpty').style.display = prodRows.length ? 'none':'block';
+
+    // By Customer
+    const byCust = {};
+    pl.fSales.forEach(s=>{
+      const cid = s.customer_id || 'walkin';
+      const cname = s.customer_name || (customers.find(c=> String(c.id)===String(s.customer_id))?.name) || 'Walk-in Customer';
+      if(!byCust[cid]) byCust[cid] = { name:cname, count:0, total:0, paid:0 };
+      byCust[cid].count += 1;
+      byCust[cid].total += Number(s.grand_total||0);
+      byCust[cid].paid += Number(s.paid_amount||0);
+    });
+    document.getElementById('salesByCustomer').innerHTML = Object.values(byCust).sort((a,b)=> b.total-a.total).map(v=>{
+      return '<tr><td><b>'+escapeHtml(v.name)+'</b></td><td>'+v.count+'</td><td>'+fmt(v.total)+'</td><td>'+fmt(v.paid)+'</td><td style="color:#fcd34d"><b>'+fmt(v.total-v.paid)+'</b></td></tr>';
+    }).join('') || '<tr><td colspan="5" style="text-align:center;color:#94a3b8">Koi sale nahi.</td></tr>';
+
+    // By Method
+    const byMethod = {};
+    pl.fSales.forEach(s=>{ byMethod[s.payment_method||'Cash'] = (byMethod[s.payment_method||'Cash']||0)+Number(s.grand_total||0); });
+    document.getElementById('salesByMethod').innerHTML = Object.entries(byMethod).map(([m,a])=> '<div class="pl-row"><span>'+escapeHtml(m)+'</span><b>'+fmt(a)+'</b></div>').join('') || '<p style="color:#94a3b8">Koi sale nahi.</p>';
+  }
+
+  function renderPurchaseReport(pl){
+    document.getElementById('purchaseList').innerHTML = pl.fPur.map(p=>{
+      const sup = suppliers.find(s=> String(s.id)===String(p.supplier_id));
+      return '<tr><td>'+(p.purchase_date||'')+'</td><td><b>'+escapeHtml(p.invoice_no)+'</b></td><td>'+escapeHtml(sup?sup.name:'—')+'</td><td>'+fmt(p.grand_total)+'</td><td>'+fmt(p.paid_amount)+'</td><td>'+fmt(p.balance)+'</td></tr>';
+    }).join('');
+    document.getElementById('purEmpty').style.display = pl.fPur.length ? 'none':'block';
+    const bySup = {};
+    pl.fPur.forEach(p=>{
+      const sup = suppliers.find(s=> String(s.id)===String(p.supplier_id));
+      const name = sup ? sup.name : '—';
+      if(!bySup[name]) bySup[name] = { total:0, paid:0 };
+      bySup[name].total += Number(p.grand_total||0);
+      bySup[name].paid += Number(p.paid_amount||0);
+    });
+    document.getElementById('purBySupplier').innerHTML = Object.entries(bySup).sort((a,b)=> b[1].total-a[1].total).map(([n,v])=> '<div class="pl-row"><span>'+escapeHtml(n)+'</span><b>'+fmt(v.total)+' <span style="color:#94a3b8;font-weight:400">(Paid: '+fmt(v.paid)+')</span></b></div>').join('') || '<p style="color:#94a3b8">Koi purchase nahi.</p>';
+  }
+
+  function renderExpenseReport(pl){
+    document.getElementById('expenseList').innerHTML = pl.fExp.map(e=>{
+      return '<tr><td>'+(e.expense_date||'')+'</td><td><b>'+escapeHtml(e.title)+'</b></td><td>'+escapeHtml(e.category)+'</td><td>'+escapeHtml(e.payment_method||'')+'</td><td style="color:#fda4af"><b>'+fmt(e.amount)+'</b></td></tr>';
+    }).join('');
+    document.getElementById('expEmpty').style.display = pl.fExp.length ? 'none':'block';
+    const byCat = {};
+    pl.fExp.forEach(e=>{ byCat[e.category||'Other'] = (byCat[e.category||'Other']||0)+Number(e.amount||0); });
+    document.getElementById('expByCat').innerHTML = Object.entries(byCat).sort((a,b)=> b[1]-a[1]).map(([c,a])=> '<div class="pl-row"><span>'+escapeHtml(c)+'</span><b>'+fmt(a)+'</b></div>').join('') || '<p style="color:#94a3b8">Koi expense nahi.</p>';
+  }
+
+  function renderStock(){
+    const q = (document.getElementById('stockSearch')?.value||'').trim().toLowerCase();
+    const f = document.getElementById('stockFilter')?.value || '';
+    let list = products.filter(p=>{
+      if(q && !String(p.name||'').toLowerCase().includes(q) && !String(p.sku||'').toLowerCase().includes(q)) return false;
+      const stock = Number(p.stock_qty||0);
+      if(f==='low' && !(stock>0 && stock<=Number(p.min_stock||0))) return false;
+      if(f==='out' && stock!==0) return false;
+      if(f==='ok' && stock<=Number(p.min_stock||0)) return false;
+      return true;
+    });
+    const totalVal = list.reduce((s,p)=> s+Number(p.stock_qty||0)*Number(p.purchase_price||0),0);
+    document.getElementById('stockList').innerHTML = list.map(p=>{
+      const stock = Number(p.stock_qty||0);
+      const status = stock===0 ? '<span class="pill red">Out of Stock</span>' : (stock<=Number(p.min_stock||0) ? '<span class="pill amber">Low Stock</span>' : '<span class="pill green">In Stock</span>');
+      return '<tr><td><b>'+escapeHtml(p.name)+'</b></td><td>'+escapeHtml(p.sku||'')+'</td><td><b>'+stock+'</b></td><td>'+(p.min_stock||0)+'</td><td>'+fmt(p.purchase_price)+'</td><td>'+fmt(p.sale_price)+'</td><td>'+fmt(stock*Number(p.purchase_price||0))+'</td><td>'+status+'</td></tr>';
+    }).join('') +
+    '<tr style="font-weight:800"><td colspan="6" style="text-align:right">Total Stock Value (Cost):</td><td colspan="2">'+fmt(totalVal)+'</td></tr>';
+  }
+
+  function renderDues(){
+    // Customers — outstanding (all time, cancelled nahi)
+    const custRows = customers.map(c=>{
+      const cSales = sales.filter(s=> String(s.customer_id)===String(c.id) && s.status!=='CANCELLED');
+      const total = cSales.reduce((s,x)=> s+Number(x.grand_total||0),0);
+      const paid = cSales.reduce((s,x)=> s+Number(x.paid_amount||0),0);
+      const out = Number(c.opening_balance||0) + total - paid;
+      return { c, total, paid, out };
+    }).filter(x=> x.out>0).sort((a,b)=> b.out-a.out);
+    document.getElementById('duesCustomers').innerHTML = custRows.length ? custRows.map(x=> '<tr><td><b>'+escapeHtml(x.c.name)+'</b></td><td>'+escapeHtml(x.c.phone||'—')+'</td><td>'+fmt(x.total)+'</td><td>'+fmt(x.paid)+'</td><td style="color:#fcd34d"><b>'+fmt(x.out)+'</b></td></tr>').join('') : '<tr><td colspan="5" style="text-align:center;color:#94a3b8">Kisi customer se paise nahi lene. Sab clear hai ✅</td></tr>';
+
+    const supRows = suppliers.map(s=>{
+      const sPurs = purchases.filter(p=> String(p.supplier_id)===String(s.id) && p.status!=='CANCELLED');
+      const total = sPurs.reduce((sum,x)=> sum+Number(x.grand_total||0),0);
+      const paid = sPurs.reduce((sum,x)=> sum+Number(x.paid_amount||0),0);
+      const out = Number(s.opening_balance||0) + total - paid;
+      return { s, total, paid, out };
+    }).filter(x=> x.out>0).sort((a,b)=> b.out-a.out);
+    document.getElementById('duesSuppliers').innerHTML = supRows.length ? supRows.map(x=> '<tr><td><b>'+escapeHtml(x.s.name)+'</b></td><td>'+escapeHtml(x.s.phone||'—')+'</td><td>'+fmt(x.total)+'</td><td>'+fmt(x.paid)+'</td><td style="color:#fcd34d"><b>'+fmt(x.out)+'</b></td></tr>').join('') : '<tr><td colspan="5" style="text-align:center;color:#94a3b8">Kisi supplier ko paise nahi dene. Sab clear hai ✅</td></tr>';
+  }
+
+  function renderChart(pl){
+    const ctx = document.getElementById('plChart');
+    if(!ctx) return;
+    // Daily: last 14 days ya selected range
+    const days = [];
+    const end = currentTo ? new Date(currentTo) : new Date();
+    const start = currentFrom ? new Date(currentFrom) : new Date(end.getTime() - 13*86400000);
+    for(let d=new Date(start); d<=end; d.setDate(d.getDate()+1)){
+      days.push(d.toISOString().slice(0,10));
+    }
+    const salesData = days.map(d=> sales.filter(s=> s.status!=='CANCELLED' && String(s.sale_date).slice(0,10)===d).reduce((s,x)=> s+Number(x.grand_total||0),0));
+    const expData = days.map(d=> expenses.filter(e=> String(e.expense_date).slice(0,10)===d).reduce((s,x)=> s+Number(x.amount||0),0));
+    if(chart) chart.destroy();
+    chart = new Chart(ctx, { type:'bar', data:{ labels: days, datasets:[
+      { label:'Sales', data: salesData, backgroundColor:'#38bdf8' },
+      { label:'Expenses', data: expData, backgroundColor:'#f43f5e' }
+    ]}, options:{ responsive:true, plugins:{ legend:{ labels:{ color:'#fff' } } }, scales:{ x:{ ticks:{ color:'#94a3b8' } }, y:{ ticks:{ color:'#94a3b8' } } } } });
+  }
+
+  function downloadCSV(filename, csv){
+    const blob=new Blob([csv],{type:'text/csv'}); const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob); a.download=filename; a.click();
+  }
+  function exportCSV(type){
+    const pl = calcPL();
+    let csv='';
+    if(type==='pl'){
+      csv='Profit & Loss,'+currentFrom+' to '+currentTo+'\nGross Sales,'+pl.grossSales+'\nDiscount,'+pl.discount+'\nNet Sales,'+pl.netSales+'\nCOGS,'+pl.cogs+'\nGross Profit,'+pl.grossProfit+'\nTotal Expenses,'+pl.expTotal+'\nNet Profit,'+pl.netProfit+'\n';
+    } else if(type==='sales_product'){
+      csv='Product,Qty,Revenue,Cost,Profit\n';
+      document.querySelectorAll('#salesByProduct tr').forEach(tr=>{
+        csv += [...tr.cells].map(c=> '"'+c.textContent.trim()+'"').join(',')+'\n';
+      });
+    } else if(type==='sales_customer'){
+      csv='Customer,Invoices,Total,Paid,Outstanding\n';
+      document.querySelectorAll('#salesByCustomer tr').forEach(tr=>{ csv += [...tr.cells].map(c=> '"'+c.textContent.trim()+'"').join(',')+'\n'; });
+    } else if(type==='purchases'){
+      csv='Date,Invoice,Supplier,Total,Paid,Balance\n';
+      pl.fPur.forEach(p=>{ const sup=suppliers.find(s=> String(s.id)===String(p.supplier_id)); csv += [p.purchase_date,p.invoice_no,sup?sup.name:'',p.grand_total,p.paid_amount,p.balance].map(v=> '"'+v+'"').join(',')+'\n'; });
+    } else if(type==='expenses'){
+      csv='Date,Title,Category,Method,Amount\n';
+      pl.fExp.forEach(e=>{ csv += [e.expense_date,e.title,e.category,e.payment_method,e.amount].map(v=> '"'+String(v??'').replace(/"/g,'""')+'"').join(',')+'\n'; });
+    } else if(type==='stock'){
+      csv='Product,SKU,Stock,Min,Cost,Sale,Stock Value\n';
+      products.forEach(p=>{ csv += [p.name,p.sku,p.stock_qty,p.min_stock,p.purchase_price,p.sale_price,Number(p.stock_qty||0)*Number(p.purchase_price||0)].map(v=> '"'+String(v??'')+'"').join(',')+'\n'; });
+    }
+    downloadCSV('mstech-'+type+'-'+todayStr()+'.csv', csv);
+  }
+  function exportAllCSV(){
+    exportCSV('pl');
+    setTimeout(()=> exportCSV('sales_product'), 300);
+    setTimeout(()=> exportCSV('expenses'), 600);
+    setTimeout(()=> exportCSV('stock'), 900);
+  }
+
+  loadAll();
+</script>
+</body>
+</html>
