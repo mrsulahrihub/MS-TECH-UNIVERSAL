@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<!-- ============================================================
+  MS.TECH Universal ERP
+  File 13: superadmin.html — SuperAdmin / Shop Manager
+  Step 14: SuperAdmin
+  Kya karta hai:
+  1) Nayi Shop Create karo -> Shop ID AUTO GENERATE hogi
+     Format: TYPE-PREFIX + YEAR + NUMBER
+     Example: Mobile Shop  -> MOB-2026-001
+              Pharmacy     -> PHR-2026-001
+              Restaurant   -> RST-2026-001
+  2) Shop Select karo -> wo shop ACTIVE ho jayegi
+     Active shop ka naam, type, ID har page par nazar aayega
+     aur saare modules us type ke mutabiq adapt ho jayenge.
+  3) Har Business Type ke liye alag:
+     - Modules (kaunsa page dikhega / kaunsa chhupa rahega)
+     - Categories (Inventory me kaunsi categories aayengi)
+     - Units (Pcs, Strip, Box, Kg, Plate...)
+     - Special Fields (IMEI, Expiry, Table No, Size, Warranty...)
+  Data: localStorage > mstech_shops (saari shops)
+        localStorage > mstech_active_shop (jo shop select hai)
+        localStorage > mstech_settings (active shop ki settings)
+  NOTE: Baqi pages (dashboard, inventory, sales...) ko
+  active shop parhne ke liye unke <script> me ye 3 lines
+  add karni hain (neeche INTEGRATION NOTE dekhein).
+============================================================ -->
+<html lang="en">
+<head>
+  <script>
+    // SUPERADMIN GUARD: login ke baghair ye page nahi khulega
+    // Login: superadmin-login.html se hota hai, session tab band hone par khatam
+    if (sessionStorage.getItem('mstech_superadmin_session') !== '1') {
+      window.location.href = 'superadmin-login.html';
+    }
+  </script>
+
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SuperAdmin — MS.TECH Universal ERP</title>
+  <link rel="stylesheet" href="assets/css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script src="js/shop-context.js"></script>
+
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+    body{background:#0b1220;color:#fff;min-height:100vh}
+    a{color:inherit;text-decoration:none}
+    .layout{display:flex;min-height:100vh}
+    .sidebar{width:250px;flex-shrink:0;background:rgba(255,255,255,.06);border-right:1px solid rgba(255,255,255,.12);padding:20px 14px;position:sticky;top:0;height:100vh}
+    .brand{font-weight:900;font-size:22px;padding:4px 10px 14px}.brand span{color:#38bdf8}
+    .brand small{display:block;font-size:10px;letter-spacing:2px;color:#94a3b8;margin-top:2px}
+    .nav-item{display:flex;gap:10px;padding:11px 12px;border-radius:11px;color:#cbd5e1;font-size:14px}
+    .nav-item:hover{background:rgba(255,255,255,.08)}.nav-item.active{background:#0284c7;color:#fff;font-weight:600}
+    .main{flex:1;padding:22px;min-width:0}
+    .topbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+    .topbar h1{font-size:24px}.topbar p{color:#94a3b8;font-size:13px}
+    .btn{padding:10px 16px;border-radius:11px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;cursor:pointer;font-size:13.5px}
+    .btn.primary{background:#0284c7;border-color:#0284c7;font-weight:600}
+    .btn.green{background:rgba(34,197,94,.18);border-color:rgba(34,197,94,.4);color:#86efac}
+    .btn.danger{background:rgba(244,63,94,.18);border-color:rgba(244,63,94,.4);color:#fda4af}
+    .btn.small{padding:7px 11px;font-size:12.5px}
+    input,select{padding:11px 12px;border-radius:11px;border:1px solid #334155;background:#1e293b;color:#fff;outline:none;font-size:14px;width:100%}
+    input:focus,select:focus{border-color:#38bdf8}
+    label{display:block;font-size:13px;color:#cbd5e1;margin:12px 0 6px}
+    .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
+    .stat{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px}
+    .stat .l{font-size:13px;color:#94a3b8}.stat .v{font-size:22px;font-weight:800;margin-top:6px}
+    .panel{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:18px;margin-bottom:14px;overflow-x:auto}
+    .panel h3{font-size:17px;margin-bottom:4px}.panel p.desc{color:#94a3b8;font-size:13px;margin-bottom:8px}
+    .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+    .active-banner{background:linear-gradient(90deg,#0284c7,#7c3aed);border-radius:16px;padding:16px 18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+    .active-banner .big{font-size:19px;font-weight:800}.active-banner .sub{font-size:13px;color:#e0f2fe}
+    .shop-card{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:8px;position:relative}
+    .shop-card.active{border-color:#38bdf8;background:rgba(56,189,248,.1);box-shadow:0 0 0 1px #38bdf8 inset}
+    .shop-card .shop-id{font-family:monospace;font-size:13px;background:rgba(0,0,0,.35);padding:5px 9px;border-radius:8px;display:inline-block}
+    .shop-card .shop-name{font-size:17px;font-weight:800}
+    .shop-card .shop-meta{font-size:13px;color:#cbd5e1}
+    .pill{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+    .pill.green{background:rgba(34,197,94,.2);color:#86efac}.pill.grey{background:rgba(148,163,184,.2);color:#cbd5e1}
+    .pill.blue{background:rgba(56,189,248,.2);color:#7dd3fc}
+    .shops-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+    .type-chip{display:inline-block;font-size:12px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);padding:4px 9px;border-radius:999px;margin:2px}
+    .type-box{border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:14px;cursor:pointer;background:rgba(255,255,255,.04)}
+    .type-box.selected{border-color:#38bdf8;background:rgba(56,189,248,.12);box-shadow:0 0 0 1px #38bdf8 inset}
+    .type-box b{font-size:15px}.type-box p{font-size:12.5px;color:#94a3b8;margin-top:4px}
+    .types-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+    .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:flex-start;justify-content:center;padding:22px;z-index:99;overflow:auto}
+    .modal-bg.show{display:flex}
+    .modal{background:#0f172a;border:1px solid rgba(255,255,255,.15);border-radius:20px;padding:24px;width:100%;max-width:640px}
+    .modal-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
+    .code-box{background:#020617;border:1px solid #334155;border-radius:12px;padding:14px;font-family:monospace;font-size:12.5px;line-height:1.6;overflow-x:auto;white-space:pre;color:#e2e8f0}
+    @media(max-width:1000px){.sidebar{display:none}.stats{grid-template-columns:1fr 1fr}.shops-grid,.types-grid{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">MS.<span>TECH</span><small>UNIVERSAL ERP</small></div>
+    <a class="nav-item active" href="superadmin.html">👑 SuperAdmin</a>
+    <a class="nav-item" href="dashboard.html">📊 Dashboard</a>
+    <a class="nav-item" href="inventory.html">📦 Inventory</a>
+    <a class="nav-item" href="purchases.html">🛒 Purchases</a>
+    <a class="nav-item" href="sales.html">🧾 Sales / POS</a>
+    <a class="nav-item" href="customers.html">👥 Customers</a>
+    <a class="nav-item" href="suppliers.html">🏭 Suppliers</a>
+    <a class="nav-item" href="expenses.html">💸 Expenses</a>
+    <a class="nav-item" href="accounts.html">🏦 Accounts</a>
+    <a class="nav-item" href="reports.html">📈 Reports</a>
+    <a class="nav-item" href="settings.html">⚙️ Settings</a>
+    <a class="nav-item" href="users.html">👤 Users & Staff</a>
+    <div style="margin-top:20px;border-top:1px solid rgba(255,255,255,.12);padding-top:14px">
+      <button class="btn" style="width:100%" onclick="window.location.href='dashboard.html'">← Back to Dashboard</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div><h1>👑 SuperAdmin — Shop Manager</h1><p>Shop create karo → ID auto-generate hogi → Shop select karo → Poora ERP us type ke mutabiq chalega.</p></div>
+      <div style="margin-left:auto"><span id="saUserBadge" style="font-size:13px;background:rgba(255,255,255,.1);padding:8px 12px;border-radius:10px"></span>
+      <button class="btn" onclick="superadminLogout()">🚪 Logout</button>
+      <button class="btn primary" onclick="openCreateModal()">+ New Shop Create Karo</button></div>
+    </div>
+
+    <!-- ACTIVE SHOP BANNER -->
+    <div class="active-banner" id="activeBanner">
+      <div><div class="big" id="activeName">Koi shop select nahi hai</div><div class="sub" id="activeSub">Neeche se kisi shop par <b>Select / Open Shop</b> dabao.</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn" onclick="window.location.href='dashboard.html'">📊 Open Dashboard →</button>
+        <button class="btn" onclick="window.location.href='sales.html'">🧾 Open POS →</button>
+      </div>
+    </div>
+
+    <section class="stats">
+      <div class="stat"><div class="l">Total Shops</div><div class="v" id="stTotal">0</div></div>
+      <div class="stat"><div class="l">Active Shops</div><div class="v" style="color:#86efac" id="stActive">0</div></div>
+      <div class="stat"><div class="l">Business Types</div><div class="v" id="stTypes">0</div></div>
+      <div class="stat"><div class="l">Active Shop ID</div><div class="v" style="font-size:17px" id="stActiveId">—</div></div>
+    </section>
+
+    <div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap">
+      <input id="searchInput" placeholder="🔍 Search shop name, ID, owner…" oninput="renderShops()" style="flex:2;min-width:180px" />
+      <select id="typeFilter" onchange="renderShops()" style="flex:1;min-width:170px"><option value="">All Business Types</option></select>
+      <select id="statusFilter" onchange="renderShops()" style="flex:1;min-width:140px"><option value="">All Status</option><option value="Active">Active</option><option value="Inactive">Inactive</option></select>
+    </div>
+
+    <div class="shops-grid" id="shopsGrid"></div>
+    <div class="panel" id="emptyBox" style="display:none;text-align:center;color:#94a3b8;padding:30px">Abhi koi shop nahi hai.<br><b>+ New Shop Create Karo</b> se pehli shop banao — ID khud ban jayegi.</div>
+
+
+    <!-- SUPERADMIN LOGIN CHANGE -->
+    <div class="panel" style="border-color:rgba(245,158,11,.4)">
+      <h3>🔐 Change SuperAdmin Login Details</h3>
+      <p class="desc">Yahan se SuperAdmin ka username / password badal sakte ho. Change karte hi purana login khatam ho jayega — dobara naye login se enter karna hoga. Ye details sirf is browser me save hoti hain.</p>
+      <div class="grid2">
+        <div><label>Current Username</label><input id="sa_cur_user" readonly style="opacity:.7" /></div>
+        <div><label>Current Password (verify ke liye) *</label><input id="sa_cur_pass" type="password" placeholder="Maujooda password likho" /></div>
+        <div><label>New Username *</label><input id="sa_new_user" placeholder="e.g. admin_bilal" /></div>
+        <div><label>New Password * (kam se kam 6 characters)</label><input id="sa_new_pass" type="password" placeholder="Naya password" /></div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
+        <button class="btn primary" onclick="changeSuperAdminLogin()">💾 Save New Login Details</button>
+        <button class="btn" onclick="fillCurrentLogin()">↺ Current Details Bharo</button>
+      </div>
+      <p id="saChangeMsg" style="font-size:13px;margin-top:10px;min-height:18px"></p>
+    </div>
+
+    <!-- TYPE PREVIEW -->
+    <div class="panel" id="typePreviewPanel" style="display:none">
+      <h3 id="previewTitle">Type Preview</h3>
+      <p class="desc" id="previewDesc"></p>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px" id="previewGrid"></div>
+    </div>
+
+    <!-- INTEGRATION NOTE -->
+    <div class="panel">
+      <h3>🔌 Baqi Pages Ko Active Shop Se Kaise Jorna Hai? (1 dafa ka kaam)</h3>
+      <p class="desc">Neeche wala chhota code har page (dashboard, inventory, sales, purchases...) ke <b>&lt;script&gt;</b> ke shuru me paste karo. Uske baad har page ko pata chal jayega ke kaunsi shop active hai aur uska type kya hai.</p>
+      <div class="code-box" id="integrationCode"></div>
+      <button class="btn small" style="margin-top:10px" onclick="copyIntegration()">📋 Copy Code</button>
+      <p style="color:#94a3b8;font-size:12.5px;margin-top:10px">Is code ke baad: <b>window.MSTECH_SHOP</b> me active shop, <b>window.MSTECH_TYPE</b> me uska type config (modules, categories, units, special fields) aa jayega. Inventory/Sales me category dropdown isi se bharna hai.</p>
+    </div>
+  </main>
+</div>
+
+<!-- CREATE / EDIT SHOP MODAL -->
+<div class="modal-bg" id="shopModalBg">
+  <div class="modal">
+    <h2 id="shopFormTitle">New Shop Create Karo</h2>
+    <form id="shopForm">
+      <label>Shop / Business Name *</label><input id="f_shop_name" required placeholder="e.g. BM Mobile Zone" />
+      <label>Owner Name *</label><input id="f_owner" required placeholder="e.g. Muhammad Bilal" />
+      <div class="grid2">
+        <div><label>Phone *</label><input id="f_phone" required placeholder="03xx-xxxxxxx" /></div>
+        <div><label>City</label><input id="f_city" placeholder="e.g. Lahore" /></div>
+      </div>
+      <label>Shop Address</label><input id="f_address" placeholder="e.g. Hall Road, Lahore" />
+      <label>Business Type * — Type select karte hi neeche uska preview aa jayega</label>
+      <div class="types-grid" id="typesGrid"></div>
+      <div id="typePreviewMini" style="background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.3);border-radius:12px;padding:12px;margin-top:12px;font-size:13px"></div>
+      <label>Shop Status</label>
+      <select id="f_status"><option value="Active">✅ Active</option><option value="Inactive">⛔ Inactive</option></select>
+      <p id="formError" style="color:#fda4af;font-size:13px;margin-top:10px;min-height:18px"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn" onclick="closeShopModal()">Cancel</button>
+        <button type="submit" class="btn primary" id="saveBtn">Create Shop + Generate ID</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  // ============================================================
+  // SUPERADMIN — BUSINESS TYPE CONFIG (YEHI POORA ERP ADAPT KARTA HAI)
+  // Har type ke liye: prefix (ID ke liye), modules, categories,
+  // units, special fields, sale label (Sale / Bill / Order)
+  // ============================================================
+  const BUSINESS_TYPES = {
+    'Mobile Shop': { prefix:'MOB', icon:'📱', color:'#38bdf8',
+      tagline:'Mobiles, Accessories, Repair — IMEI / Warranty ke sath',
+      modules:['Dashboard','Inventory','Purchases','Sales / POS','Customers','Suppliers','Expenses','Accounts','Reports','Settings','Users'],
+      categories:['Smartphones','Feature Phones','Accessories','Chargers & Cables','Covers & Protectors','Earphones','Smart Watch','Repair Parts','SIM / Recharge'],
+      units:['Pcs','Box','Pack'], special_fields:['IMEI / Serial No','Warranty (Months)','Color','Storage (GB)','Repair Job No'],
+      sale_label:'Sale / POS', customer_label:'Customer', stock_label:'Stock' },
+    'Pharmacy / Medical Store': { prefix:'PHR', icon:'💊', color:'#34d399',
+      tagline:'Medicines — Expiry, Batch, Strip / Pack ke sath',
+      modules:['Dashboard','Inventory','Purchases','Sales / POS','Customers','Suppliers','Expenses','Accounts','Reports','Settings','Users'],
+      categories:['Tablets','Capsules','Syrups','Injections','Creams & Ointments','Drops','Baby Care','Surgical Items','Vitamins & Supplements'],
+      units:['Strip','Pack','Bottle','Box','Tube','Pcs'], special_fields:['Batch No','Expiry Date','Generic Name','Company','Prescription Required'],
+      sale_label:'Pharmacy Sale', customer_label:'Patient / Customer', stock_label:'Medicine Stock' },
+    'Restaurant / Cafe': { prefix:'RST', icon:'🍔', color:'#fbbf24',
+      tagline:'Food — Table, Dine-In / Takeaway, Menu ke sath',
+      modules:['Dashboard','Inventory','Purchases','Sales / POS','Customers','Suppliers','Expenses','Accounts','Reports','Settings','Users'],
+      categories:['Starters','Burgers & Sandwiches','Pizza','BBQ','Desi Food','Chinese','Drinks & Shakes','Desserts','Tea & Coffee'],
+      units:['Plate','Serving','Glass','Cup','Pcs'], special_fields:['Table No','Order Type (Dine-In / Takeaway / Delivery)','Spice Level','Recipe / Ingredients'],
+      sale_label:'Food Order', customer_label:'Guest / Customer', stock_label:'Kitchen Stock' },
+    'Grocery Store': { prefix:'GRC', icon:'🛒', color:'#a3e635',
+      tagline:'Karyana — Kg / Litre, Expiry ke sath',
+      modules:['Dashboard','Inventory','Purchases','Sales / POS','Customers','Suppliers','Expenses','Accounts','Reports','Settings','Users'],
+      categories:['Atta / Rice / Dal','Oil & Ghee','Spices','Dairy & Eggs','Biscuits & Snacks','Tea & Coffee','Soaps & Detergents','Dry Fruits','Beverages'],
+      units:['Kg','Litre','Gram','Pack','Pcs','Dozen'], special_fields:['Expiry Date','Weight (Kg)','Brand','Pack Size'],
+      sale_label:'Sale / POS', customer_label:'Customer', stock_label:'Karyana Stock' },
+    'Garments / Clothing Store': { prefix:'GRM', icon:'👕', color:'#f472b6',
+      tagline:'Kapre — Size, Color, Fabric ke sath',
+      modules:['Dashboard','Inventory','Purchases','Sales / POS','Customers','Suppliers','Expenses','Accounts','Reports','Settings','Users'],
+      categories:['Men Shirts','Men Pants','Women Suits','Kids Wear','Kurti','Jeans','Jackets','Undergarments','Bedsheets'],
+      units:['Pcs','Set','Pair'], special_fields:['Size (S/M/L/XL)','Color','Fabric','Brand','Season'],
+      sale_label:'Sale / POS', customer_label:'Customer', stock_label:'Garments Stock' },
+    'Electronics Store': { prefix:'ELC', icon:'💻', color:'#818cf8',
+      tagline:'Electronics — Warranty, Serial No ke sath',
+      modules:['Dashboard','Inventory','Purchases','Sales / POS','Customers','Suppliers','Expenses','Accounts','Reports','Settings','Users'],
+      categories:['LED / TV','Fridge & AC','Washing Machine','Fans & Coolers','Laptops','Printers','Speakers','Home Appliances','Cables & Parts'],
+      units:['Pcs','Box','Set'], special_fields:['Serial No','Warranty (Months/Years)','Brand','Model No','Voltage / Power'],
+      sale_label:'Sale / POS', customer_label:'Customer', stock_label:'Electronics Stock' },
+    'Cosmetics Store': { prefix:'COS', icon:'💄', color:'#e879f9',
+      tagline:'Beauty — Shade, Expiry, Brand ke sath',
+      modules:['Dashboard','Inventory','Purchases','Sales / POS','Customers','Suppliers','Expenses','Accounts','Reports','Settings','Users'],
+      categories:['Makeup','Skin Care','Hair Care','Perfumes','Nail Care','Face Wash','Lotions & Creams','Beauty Tools'],
+      units:['Pcs','Bottle','Tube','Box','Pack'], special_fields:['Shade / Color','Expiry Date','Brand','Skin Type','Size (ml)'],
+      sale_label:'Sale / POS', customer_label:'Customer', stock_label:'Cosmetics Stock' },
+    'Hardware Store': { prefix:'HRD', icon:'🔧', color:'#fb923c',
+      tagline:'Hardware — Size, Gauge, Material ke sath',
+      modules:['Dashboard','Inventory','Purchases','Sales / POS','Customers','Suppliers','Expenses','Accounts','Reports','Settings','Users'],
+      categories:['Tools','Paints','Pipes & Fittings','Electrical','Nails & Screws','Locks','Cement & Sand','Sanitary','Safety Items'],
+      units:['Pcs','Kg','Metre','Feet','Box','Bag','Litre'], special_fields:['Size / Gauge','Material','Brand','Length / Weight'],
+      sale_label:'Sale / POS', customer_label:'Customer / Contractor', stock_label:'Hardware Stock' },
+    'General Store': { prefix:'GEN', icon:'🏪', color:'#94a3b8',
+      tagline:'General — Sab kuch ek jagah',
+      modules:['Dashboard','Inventory','Purchases','Sales / POS','Customers','Suppliers','Expenses','Accounts','Reports','Settings','Users'],
+      categories:['Grocery','Cosmetics','Stationery','Household','Snacks & Drinks','Toys','Mobile Accessories','Daily Use'],
+      units:['Pcs','Pack','Box','Kg','Litre'], special_fields:['Expiry Date','Brand','Category','Pack Size'],
+      sale_label:'Sale / POS', customer_label:'Customer', stock_label:'General Stock' },
+    'Other Businesses': { prefix:'OTH', icon:'🏢', color:'#facc15',
+      tagline:'Koi bhi aur business — apni categories khud banao',
+      modules:['Dashboard','Inventory','Purchases','Sales / POS','Customers','Suppliers','Expenses','Accounts','Reports','Settings','Users'],
+      categories:['General Items','Services','Parts','Accessories','Miscellaneous'],
+      units:['Pcs','Pack','Box','Kg','Hour','Service'], special_fields:['Serial / Ref No','Warranty','Notes'],
+      sale_label:'Sale / Invoice', customer_label:'Client / Customer', stock_label:'Stock' }
+  };
+  // Is object ko baqi pages me bhi use karo — isi se poora ERP adapt hota hai.
+  window.MSTECH_BUSINESS_TYPES = BUSINESS_TYPES;
+
+  const SHOPS_KEY = 'mstech_shops';
+  const ACTIVE_KEY = 'mstech_active_shop';
+  const SETTINGS_KEY = 'mstech_settings';
+  let shops = [], editingId = null, selectedType = 'Mobile Shop';
+
+  function loadShops(){ try{ const v=JSON.parse(localStorage.getItem(SHOPS_KEY)||'null'); if(Array.isArray(v)) return v; }catch(e){} return []; }
+  function saveShops(){ try{ localStorage.setItem(SHOPS_KEY, JSON.stringify(shops)); }catch(e){} }
+  function getActiveShop(){ try{ return JSON.parse(localStorage.getItem(ACTIVE_KEY)||'null'); }catch(e){ return null; } }
+  function setActiveShop(shop){ try{ localStorage.setItem(ACTIVE_KEY, JSON.stringify(shop)); }catch(e){} }
+  function escapeHtml(s){ return String(s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+  // ===== SHOP ID GENERATOR =====
+  function generateShopId(type){
+    const cfg = BUSINESS_TYPES[type] || BUSINESS_TYPES['Other Businesses'];
+    const year = new Date().getFullYear();
+    // Is type ki kitni shops pehle se hain? Us se next number
+    const sameType = shops.filter(s=> s.business_type===type && String(s.shop_id||'').startsWith(cfg.prefix+'-'+year)).length;
+    const num = String(sameType + 1).padStart(3,'0');
+    let id = cfg.prefix + '-' + year + '-' + num;
+    // Agar kabhi clash ho jaye to number barhate jao
+    while(shops.some(s=> s.shop_id===id)){ const n = Number(id.split('-').pop())+1; id = cfg.prefix+'-'+year+'-'+String(n).padStart(3,'0'); }
+    return id;
+  }
+
+  function renderTypeFilter(){
+    const sel = document.getElementById('typeFilter');
+    sel.innerHTML = '<option value="">All Business Types</option>' + Object.keys(BUSINESS_TYPES).map(t=> '<option value="'+t+'">'+BUSINESS_TYPES[t].icon+' '+t+'</option>').join('');
+  }
+
+  function renderTypesGrid(){
+    const grid = document.getElementById('typesGrid');
+    grid.innerHTML = Object.keys(BUSINESS_TYPES).map(t=>{
+      const c = BUSINESS_TYPES[t];
+      const sel = t===selectedType ? 'selected' : '';
+      return '<div class="type-box '+sel+'" onclick="selectType(\''+t+'\')"><b>'+c.icon+' '+t+'</b><p>'+c.tagline+'</p><p style="color:#7dd3fc">ID Prefix: '+c.prefix+'-YYYY-001</p></div>';
+    }).join('');
+    updateTypePreviewMini();
+  }
+  function selectType(t){ selectedType = t; renderTypesGrid(); }
+  function updateTypePreviewMini(){
+    const c = BUSINESS_TYPES[selectedType];
+    document.getElementById('typePreviewMini').innerHTML =
+      '<b>'+c.icon+' '+selectedType+'</b> — '+c.tagline+'<br>' +
+      '🏷️ Categories: ' + c.categories.slice(0,5).join(', ') + ' + ' + (c.categories.length-5) + ' more<br>' +
+      '📏 Units: ' + c.units.join(', ') + '<br>' +
+      '⭐ Special Fields: ' + c.special_fields.join(', ') + '<br>' +
+      '🧾 Sale ka naam hoga: <b>'+c.sale_label+'</b> | Customer ka naam hoga: <b>'+c.customer_label+'</b>';
+  }
+
+  function showTypePreview(type){
+    const c = BUSINESS_TYPES[type]; if(!c) return;
+    const p = document.getElementById('typePreviewPanel');
+    p.style.display = 'block';
+    document.getElementById('previewTitle').textContent = c.icon + ' ' + type + ' — Is type me ERP aise dikhega';
+    document.getElementById('previewDesc').textContent = c.tagline + ' | Sale Label: ' + c.sale_label + ' | Customer Label: ' + c.customer_label;
+    document.getElementById('previewGrid').innerHTML =
+      '<div><b>📦 Categories</b><br>' + c.categories.map(x=> '<span class="type-chip">'+x+'</span>').join('') + '</div>' +
+      '<div><b>📏 Units</b><br>' + c.units.map(x=> '<span class="type-chip">'+x+'</span>').join('') + '<br><br><b>⭐ Special Fields</b><br>' + c.special_fields.map(x=> '<span class="type-chip">'+x+'</span>').join('') + '</div>' +
+      '<div><b>🧩 Modules</b><br>' + c.modules.map(x=> '<span class="type-chip">'+x+'</span>').join('') + '</div>';
+    p.scrollIntoView({ behavior:'smooth' });
+  }
+
+  function renderActiveBanner(){
+    const active = getActiveShop();
+    const nameEl = document.getElementById('activeName'), subEl = document.getElementById('activeSub');
+    if(active){
+      const cfg = BUSINESS_TYPES[active.business_type] || BUSINESS_TYPES['Other Businesses'];
+      nameEl.textContent = cfg.icon + ' ' + active.shop_name + '  •  ' + active.shop_id;
+      subEl.textContent = 'Type: ' + active.business_type + '  |  Owner: ' + (active.owner||'—') + '  |  ' + (active.city||'') + '  —  Ab Dashboard / POS kholo, yehi shop active rahegi.';
+      document.getElementById('stActiveId').textContent = active.shop_id;
+    } else {
+      nameEl.textContent = 'Koi shop select nahi hai';
+      subEl.textContent = 'Neeche se kisi shop par Select / Open Shop dabao.';
+      document.getElementById('stActiveId').textContent = '—';
+    }
+  }
+
+  function renderShops(){
+    const q = document.getElementById('searchInput').value.trim().toLowerCase();
+    const tf = document.getElementById('typeFilter').value;
+    const sf = document.getElementById('statusFilter').value;
+    const active = getActiveShop();
+    let list = [...shops];
+    if(q) list = list.filter(s=> String(s.shop_name||'').toLowerCase().includes(q) || String(s.shop_id||'').toLowerCase().includes(q) || String(s.owner||'').toLowerCase().includes(q));
+    if(tf) list = list.filter(s=> s.business_type===tf);
+    if(sf) list = list.filter(s=> s.status===sf);
+
+    document.getElementById('stTotal').textContent = shops.length;
+    document.getElementById('stActive').textContent = shops.filter(s=> s.status==='Active').length;
+    document.getElementById('stTypes').textContent = new Set(shops.map(s=> s.business_type)).size;
+
+    const grid = document.getElementById('shopsGrid');
+    document.getElementById('emptyBox').style.display = list.length ? 'none':'block';
+    grid.innerHTML = list.map(s=>{
+      const cfg = BUSINESS_TYPES[s.business_type] || BUSINESS_TYPES['Other Businesses'];
+      const isActive = active && String(active.id)===String(s.id);
+      return '<div class="shop-card '+(isActive?'active':'')+'">' +
+        '<div style="display:flex;justify-content:space-between;align-items:start"><span class="shop-id">'+escapeHtml(s.shop_id)+'</span>' +
+        (isActive ? '<span class="pill green">● ACTIVE SHOP</span>' : '<span class="pill grey">'+escapeHtml(s.status||'Active')+'</span>') + '</div>' +
+        '<div class="shop-name">'+cfg.icon+' '+escapeHtml(s.shop_name)+'</div>' +
+        '<div class="shop-meta"><b>'+escapeHtml(s.business_type)+'</b> — '+escapeHtml(cfg.tagline)+'</div>' +
+        '<div class="shop-meta">👤 '+escapeHtml(s.owner||'—')+' &nbsp;|&nbsp; 📞 '+escapeHtml(s.phone||'—')+' &nbsp;|&nbsp; 📍 '+escapeHtml(s.city||'')+'</div>' +
+        '<div style="font-size:12px;color:#94a3b8">Sale: <b>'+cfg.sale_label+'</b> • Customer: <b>'+cfg.customer_label+'</b> • Categories: '+cfg.categories.length+' • Units: '+cfg.units.join(', ')+'</div>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">' +
+          '<button class="btn small primary" onclick="selectShop(\''+s.id+'\')">✅ Select / Open Shop</button>' +
+          '<button class="btn small" onclick="showTypePreview(\''+escapeHtml(s.business_type)+'\')">👁️ Type Preview</button>' +
+          '<button class="btn small" onclick="copyShopId(\''+s.shop_id+'\')">📋 Copy ID</button>' +
+          '<button class="btn small" onclick="editShop(\''+s.id+'\')">✏️ Edit</button>' +
+          '<button class="btn small danger" onclick="deleteShop(\''+s.id+'\')">🗑️ Delete</button>' +
+        '</div></div>';
+    }).join('');
+    renderActiveBanner();
+  }
+
+  function selectShop(id){
+    const s = shops.find(x=> String(x.id)===String(id)); if(!s) return;
+    if(s.status!=='Active'){ if(!confirm('Ye shop Inactive hai. Phir bhi select karni hai?')) return; }
+    setActiveShop(s);
+    // Active shop ki settings bhi update — taake receipt / dashboard par isi shop ka naam aaye
+    try{
+      const cur = JSON.parse(localStorage.getItem(SETTINGS_KEY)||'{}');
+      const updated = { ...cur, shop_name:s.shop_name, business_type:s.business_type, phone:s.phone||cur.phone||'', address:s.address||cur.address||'', owner:s.owner||cur.owner||'', active_shop_id:s.shop_id };
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(updated));
+    }catch(e){}
+    const cfg = BUSINESS_TYPES[s.business_type] || BUSINESS_TYPES['Other Businesses'];
+    renderShops();
+    if(typeof mstechToast==='function') mstechToast('✅ '+s.shop_name+' selected!');
+    alert('✅ Shop Selected!\n\n' + s.shop_name + ' (' + s.shop_id + ')\nType: ' + s.business_type + '\n\nAb poora ERP isi type ke mutabiq chalega:\n• Sale ka naam: ' + cfg.sale_label + '\n• Customer: ' + cfg.customer_label + '\n• Categories: ' + cfg.categories.join(', ') + '\n• Units: ' + cfg.units.join(', ') + '\n• Special Fields: ' + cfg.special_fields.join(', ') + '\n\nAb Dashboard / POS kholo.');
+  }
+  function copyShopId(id){ navigator.clipboard.writeText(id).then(()=>{ if(typeof mstechToast==='function') mstechToast('📋 Shop ID copied: '+id); else alert('Shop ID copied: '+id); }); }
+
+  function openCreateModal(){
+    editingId = null; selectedType = 'Mobile Shop';
+    document.getElementById('shopFormTitle').textContent = 'New Shop Create Karo';
+    document.getElementById('shopForm').reset();
+    document.getElementById('f_status').value = 'Active';
+    document.getElementById('saveBtn').textContent = 'Create Shop + Generate ID';
+    document.getElementById('formError').textContent = '';
+    renderTypesGrid();
+    document.getElementById('shopModalBg').classList.add('show');
+  }
+  function closeShopModal(){ document.getElementById('shopModalBg').classList.remove('show'); }
+  document.getElementById('shopModalBg').addEventListener('click', e=>{ if(e.target.id==='shopModalBg') closeShopModal(); });
+
+  function editShop(id){
+    const s = shops.find(x=> String(x.id)===String(id)); if(!s) return;
+    editingId = s.id; selectedType = s.business_type || 'Mobile Shop';
+    document.getElementById('shopFormTitle').textContent = 'Edit Shop — ' + s.shop_name + ' (' + s.shop_id + ')';
+    document.getElementById('f_shop_name').value = s.shop_name||'';
+    document.getElementById('f_owner').value = s.owner||'';
+    document.getElementById('f_phone').value = s.phone||'';
+    document.getElementById('f_city').value = s.city||'';
+    document.getElementById('f_address').value = s.address||'';
+    document.getElementById('f_status').value = s.status||'Active';
+    document.getElementById('saveBtn').textContent = 'Save Changes (ID same rahegi)';
+    document.getElementById('formError').textContent = '';
+    renderTypesGrid();
+    document.getElementById('shopModalBg').classList.add('show');
+  }
+
+  document.getElementById('shopForm').addEventListener('submit', function(e){
+    e.preventDefault();
+    const errEl = document.getElementById('formError');
+    const name = document.getElementById('f_shop_name').value.trim();
+    const owner = document.getElementById('f_owner').value.trim();
+    const phone = document.getElementById('f_phone').value.trim();
+    if(!name){ errEl.textContent='Shop Name zaroori hai.'; return; }
+    if(!owner){ errEl.textContent='Owner Name zaroori hai.'; return; }
+    if(!phone){ errEl.textContent='Phone zaroori hai.'; return; }
+
+    const payload = { shop_name:name, owner, phone,
+      city: document.getElementById('f_city').value.trim(),
+      address: document.getElementById('f_address').value.trim(),
+      business_type: selectedType, status: document.getElementById('f_status').value,
+      created_at: new Date().toISOString() };
+
+    if(editingId){
+      const i = shops.findIndex(x=> String(x.id)===String(editingId));
+      if(i>=0) shops[i] = { ...shops[i], ...payload }; // ID same rahegi
+      saveShops(); closeShopModal(); renderShops();
+      // Agar yehi active shop thi to active bhi update
+      const active = getActiveShop();
+      if(active && String(active.id)===String(editingId)){ setActiveShop(shops[i]); renderShops(); }
+      if(typeof mstechToast==='function') mstechToast('✅ Shop updated!');
+    } else {
+      // ===== ID GENERATE =====
+      const shop_id = generateShopId(selectedType);
+      const newShop = { id:'shop_'+Date.now(), shop_id, ...payload };
+      shops.unshift(newShop);
+      saveShops(); closeShopModal(); renderShops();
+      if(typeof mstechToast==='function') mstechToast('✅ Shop created! ID: '+shop_id);
+      if(confirm('✅ Shop Created!\n\nShop: '+name+'\nShop ID: '+shop_id+'\nType: '+selectedType+'\n\nKya isi shop ko abhi SELECT karna hai (Active banaun)?')){
+        selectShop(newShop.id);
+      }
+    }
+  });
+
+  function deleteShop(id){
+    const s = shops.find(x=> String(x.id)===String(id)); if(!s) return;
+    if(!confirm('Kya "'+s.shop_name+' ('+s.shop_id+')" ko delete karna hai?')) return;
+    shops = shops.filter(x=> String(x.id)!==String(id));
+    saveShops();
+    const active = getActiveShop();
+    if(active && String(active.id)===String(id)){ localStorage.removeItem(ACTIVE_KEY); }
+    renderShops();
+    if(typeof mstechToast==='function') mstechToast('🗑️ Shop deleted');
+  }
+
+  // ===== INTEGRATION CODE (baqi pages ke liye) =====
+  const INTEGRATION = `<!-- Har page ke <script> ke shuru me paste karo -->
+<script>
+  // Active Shop parho (SuperAdmin se select hui)
+  window.MSTECH_SHOP = JSON.parse(localStorage.getItem('mstech_active_shop') || 'null');
+  // Us shop ke type ka poora config (modules, categories, units, fields)
+  window.MSTECH_TYPE = window.MSTECH_SHOP
+    ? (window.MSTECH_BUSINESS_TYPES || {})[window.MSTECH_SHOP.business_type]
+    : null;
+  // Example use:
+  // if (window.MSTECH_SHOP) document.title = MSTECH_SHOP.shop_name + ' — ' + MSTECH_SHOP.business_type;
+  // Category dropdown: MSTECH_TYPE.categories se bharo
+  // Sale button ka naam: MSTECH_TYPE.sale_label
+  // Agar koi shop select nahi to user ko superadmin.html par bhejo:
+  // if (!window.MSTECH_SHOP) window.location.href = 'superadmin.html';
+<\/script>`;
+  document.getElementById('integrationCode').textContent = INTEGRATION;
+  function copyIntegration(){ navigator.clipboard.writeText(INTEGRATION).then(()=>{ if(typeof mstechToast==='function') mstechToast('📋 Integration code copied!'); else alert('Code copied!'); }); }
+
+
+  // ===== SUPERADMIN LOGIN: LOGOUT + CHANGE DETAILS (FIXED) =====
+  function getSuperAdminCreds(){
+    try{ var c = JSON.parse(localStorage.getItem('mstech_superadmin_creds') || 'null');
+      if(c && c.username && c.password) return c; }catch(e){}
+    return { username:'superadmin', password:'Super@123' };
+  }
+  function superadminLogout(){
+    if(!confirm('SuperAdmin se logout karna hai?')) return;
+    sessionStorage.removeItem('mstech_superadmin_session');
+    sessionStorage.removeItem('mstech_superadmin_user');
+    window.location.href = 'superadmin-login.html';
+  }
+  function fillCurrentLogin(){
+    var c = getSuperAdminCreds();
+    var cu = document.getElementById('sa_cur_user');
+    var nu = document.getElementById('sa_new_user');
+    if(cu) cu.value = c.username;
+    if(nu) nu.value = c.username;
+    var cp = document.getElementById('sa_cur_pass'); if(cp) cp.value='';
+    var np = document.getElementById('sa_new_pass'); if(np) np.value='';
+  }
+  function changeSuperAdminLogin(){
+    var msg = document.getElementById('saChangeMsg');
+    var c = getSuperAdminCreds();
+    var curPass = document.getElementById('sa_cur_pass').value;
+    var newUser = document.getElementById('sa_new_user').value.trim();
+    var newPass = document.getElementById('sa_new_pass').value;
+    if(curPass !== c.password){ msg.textContent='❌ Current Password galat hai. Pehle maujooda password sahi likho.'; msg.style.color='#fda4af'; return; }
+    if(!newUser){ msg.textContent='New Username zaroori hai.'; msg.style.color='#fda4af'; return; }
+    if(newPass.length < 6){ msg.textContent='New Password kam se kam 6 characters ka hona chahiye.'; msg.style.color='#fda4af'; return; }
+    if(!confirm('SuperAdmin login change karna hai?\n\nNaya Username: ' + newUser + '\nIs ke baad purana password kaam nahi karega aur dobara login karna hoga.')) return;
+    localStorage.setItem('mstech_superadmin_creds', JSON.stringify({ username:newUser, password:newPass }));
+    msg.textContent='✅ Login details change ho gayi! Ab dobara naye login se enter karna hoga...'; msg.style.color='#86efac';
+    setTimeout(function(){
+      sessionStorage.removeItem('mstech_superadmin_session');
+      sessionStorage.removeItem('mstech_superadmin_user');
+      window.location.href = 'superadmin-login.html';
+    }, 1500);
+  }
+  function updateSaBadge(){
+    var u = sessionStorage.getItem('mstech_superadmin_user') || getSuperAdminCreds().username;
+    var badge = document.getElementById('saUserBadge');
+    if(badge) badge.textContent = '👑 Logged in: ' + u;
+  }
+
+  // ===== INIT =====
+  shops = loadShops();
+  // Pehli dafa demo shops (sirf dikhane ke liye — delete kar sakte ho)
+  if(!shops.length){
+    shops = [
+      { id:'shop_demo1', shop_id:'MOB-2026-001', shop_name:'BM Mobile Zone', owner:'Muhammad Bilal', phone:'0300-1234567', city:'Lahore', address:'Hall Road, Lahore', business_type:'Mobile Shop', status:'Active', created_at:new Date().toISOString() },
+      { id:'shop_demo2', shop_id:'PHR-2026-001', shop_name:'Al-Shifa Medical Store', owner:'Dr. Ahmed', phone:'0300-7654321', city:'Lahore', address:'Main Boulevard, Lahore', business_type:'Pharmacy / Medical Store', status:'Active', created_at:new Date().toISOString() }
+    ];
+    saveShops();
+  }
+  renderTypeFilter();
+  renderShops();
+  updateSaBadge();
+  fillCurrentLogin();
+</script>
+</body>
+</html>
