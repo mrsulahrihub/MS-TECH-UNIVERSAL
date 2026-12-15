@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<!-- ============================================================
+  MS.TECH Universal ERP
+  File 06: purchases.html — Purchase Management
+  Step 07: Purchases
+  Features: Purchase Invoice, Supplier, Multiple Products,
+  Discount/Tax/Extra Charges, Paid/Balance, Stock Auto-Increase,
+  Purchase Return (stock decrease), Supplier Payment
+  Data: Supabase > purchases, purchase_items, purchase_payments,
+  suppliers, products, stock_movements
+  Agar Supabase nahi hai to Demo Mode (localStorage).
+============================================================ -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Purchases — MS.TECH Universal ERP</title>
+  <link rel="stylesheet" href="assets/css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script src="js/shop-context.js"></script>
+
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+    body{background:#0b1220;color:#fff;min-height:100vh}
+    a{color:inherit;text-decoration:none}
+    .layout{display:flex;min-height:100vh}
+    .sidebar{width:250px;flex-shrink:0;background:rgba(255,255,255,.06);border-right:1px solid rgba(255,255,255,.12);padding:20px 14px;position:sticky;top:0;height:100vh}
+    .brand{font-weight:900;font-size:22px;padding:4px 10px 14px}.brand span{color:#38bdf8}
+    .brand small{display:block;font-size:10px;letter-spacing:2px;color:#94a3b8;margin-top:2px}
+    .nav-item{display:flex;gap:10px;padding:11px 12px;border-radius:11px;color:#cbd5e1;font-size:14px}
+    .nav-item:hover{background:rgba(255,255,255,.08)}.nav-item.active{background:#0284c7;color:#fff;font-weight:600}
+    .main{flex:1;padding:22px;min-width:0}
+    .topbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+    .topbar h1{font-size:24px}.topbar p{color:#94a3b8;font-size:13px}
+    .top-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+    .btn{padding:10px 16px;border-radius:11px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;cursor:pointer;font-size:13.5px}
+    .btn.primary{background:#0284c7;border-color:#0284c7;font-weight:600}
+    .btn.danger{background:rgba(244,63,94,.18);border-color:rgba(244,63,94,.4);color:#fda4af}
+    .btn.small{padding:7px 11px;font-size:12.5px}
+    .btn.green{background:rgba(34,197,94,.18);border-color:rgba(34,197,94,.4);color:#86efac}
+    input,select,textarea{padding:11px 12px;border-radius:11px;border:1px solid #334155;background:#1e293b;color:#fff;outline:none;font-size:14px;width:100%}
+    input:focus,select:focus{border-color:#38bdf8}
+    label{display:block;font-size:13px;color:#cbd5e1;margin:12px 0 6px}
+    .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
+    .stat{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px}
+    .stat .l{font-size:13px;color:#94a3b8}.stat .v{font-size:22px;font-weight:800;margin-top:6px}
+    .panel{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:16px;overflow-x:auto;margin-bottom:14px}
+    table{width:100%;border-collapse:collapse;font-size:13.5px;min-width:760px}
+    th{text-align:left;color:#94a3b8;padding:10px 8px;border-bottom:1px solid rgba(255,255,255,.12)}
+    td{padding:11px 8px;border-bottom:1px solid rgba(255,255,255,.07);vertical-align:middle}
+    .pill{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+    .pill.green{background:rgba(34,197,94,.2);color:#86efac}.pill.amber{background:rgba(245,158,11,.2);color:#fcd34d}.pill.red{background:rgba(244,63,94,.2);color:#fda4af}
+    .empty{padding:30px;text-align:center;color:#94a3b8}
+    .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:flex-start;justify-content:center;padding:22px;z-index:99;overflow:auto}
+    .modal-bg.show{display:flex}
+    .modal{background:#0f172a;border:1px solid rgba(255,255,255,.15);border-radius:20px;padding:24px;width:100%;max-width:860px}
+    .modal h2{font-size:20px}
+    .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+    .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 12px}
+    .full{grid-column:1/-1}
+    .item-row{display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto;gap:8px;align-items:end;margin-top:10px}
+    .item-row .del{padding:11px 13px}
+    .totals{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;margin-top:14px}
+    .totals .grand{background:rgba(2,132,199,.15);border:1px solid rgba(56,189,248,.35);border-radius:14px;padding:14px}
+    .modal-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
+    @media(max-width:900px){.sidebar{display:none}.stats{grid-template-columns:1fr 1fr}.grid2,.grid3,.totals{grid-template-columns:1fr}.item-row{grid-template-columns:1fr 1fr}}
+  </style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">MS.<span>TECH</span><small>UNIVERSAL ERP</small></div>
+    <a class="nav-item" href="dashboard.html">📊 Dashboard</a>
+    <a class="nav-item" href="inventory.html">📦 Inventory</a>
+    <a class="nav-item active" href="purchases.html">🛒 Purchases</a>
+    <a class="nav-item" href="sales.html">🧾 Sales / POS</a>
+    <a class="nav-item" href="customers.html">👥 Customers</a>
+    <a class="nav-item" href="suppliers.html">🏭 Suppliers</a>
+    <a class="nav-item" href="expenses.html">💸 Expenses</a>
+    <a class="nav-item" href="accounts.html">🏦 Accounts</a>
+    <a class="nav-item" href="reports.html">📈 Reports</a>
+    <a class="nav-item" href="settings.html">⚙️ Settings</a>
+    <div style="margin-top:20px;border-top:1px solid rgba(255,255,255,.12);padding-top:14px">
+      <button class="btn" style="width:100%" onclick="window.location.href='dashboard.html'">← Back to Dashboard</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div><h1>🛒 Purchases</h1><p id="modeText">Loading…</p></div>
+      <div class="top-actions">
+        <button class="btn" onclick="openSupplierModal()">+ New Supplier</button>
+        <button class="btn primary" onclick="openPurchaseModal()">+ New Purchase</button>
+      </div>
+    </div>
+
+    <section class="stats">
+      <div class="stat"><div class="l">Total Purchases</div><div class="v" id="stTotal">Rs 0</div></div>
+      <div class="stat"><div class="l">Total Paid</div><div class="v" id="stPaid">Rs 0</div></div>
+      <div class="stat"><div class="l">Supplier Outstanding</div><div class="v" style="color:#fcd34d" id="stBalance">Rs 0</div></div>
+      <div class="stat"><div class="l">Invoices</div><div class="v" id="stCount">0</div></div>
+    </section>
+
+    <div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap">
+      <input id="searchInput" placeholder="🔍 Search invoice no, supplier…" oninput="renderTable()" style="flex:2;min-width:200px" />
+      <select id="statusFilter" onchange="renderTable()" style="flex:1;min-width:150px">
+        <option value="">All Status</option><option value="COMPLETED">Completed</option><option value="CANCELLED">Cancelled</option>
+      </select>
+    </div>
+
+    <div class="panel">
+      <table>
+        <thead><tr><th>Invoice</th><th>Date</th><th>Supplier</th><th>Items</th><th>Total</th><th>Paid</th><th>Balance</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+      <div class="empty" id="emptyBox" style="display:none">No purchases yet. <b>+ New Purchase</b> se pehli purchase add karein.</div>
+    </div>
+  </main>
+</div>
+
+<!-- ===== PURCHASE MODAL ===== -->
+<div class="modal-bg" id="purchaseModalBg">
+  <div class="modal">
+    <h2 id="purchaseTitle">New Purchase Invoice</h2>
+    <form id="purchaseForm">
+      <div class="grid3">
+        <div><label>Invoice No *</label><input id="p_invoice" required placeholder="e.g. PUR-1001" /></div>
+        <div><label>Date *</label><input id="p_date" type="date" required /></div>
+        <div><label>Supplier *</label><select id="p_supplier" required><option value="">-- Select Supplier --</option></select></div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:18px">
+        <h3 style="font-size:16px">Items</h3>
+        <button type="button" class="btn small primary" onclick="addItemRow()">+ Add Item</button>
+      </div>
+      <div id="itemsWrap"></div>
+
+      <div class="totals">
+        <div>
+          <label>Discount (Rs)</label><input id="p_discount" type="number" min="0" step="0.01" value="0" oninput="calcTotals()" />
+          <label>Tax (Rs)</label><input id="p_tax" type="number" min="0" step="0.01" value="0" oninput="calcTotals()" />
+          <label>Extra Charges (Rs) — Transport / Labour</label><input id="p_extra" type="number" min="0" step="0.01" value="0" oninput="calcTotals()" />
+        </div>
+        <div class="grand">
+          <div style="display:flex;justify-content:space-between;font-size:14px"><span>Subtotal:</span><b id="t_sub">Rs 0</b></div>
+          <div style="display:flex;justify-content:space-between;font-size:14px;margin-top:8px"><span>Grand Total:</span><b id="t_grand" style="font-size:18px">Rs 0</b></div>
+          <label>Paid Amount (Rs)</label><input id="p_paid" type="number" min="0" step="0.01" value="0" oninput="calcTotals()" />
+          <div style="display:flex;justify-content:space-between;font-size:14px;margin-top:8px"><span>Balance:</span><b id="t_balance" style="color:#fcd34d">Rs 0</b></div>
+        </div>
+      </div>
+      <label>Note</label><input id="p_note" placeholder="Optional note" />
+      <p id="formError" style="color:#fda4af;font-size:13px;margin-top:10px;min-height:18px"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn" onclick="closePurchaseModal()">Cancel</button>
+        <button type="submit" class="btn primary" id="saveBtn">Save Purchase & Update Stock</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ===== SUPPLIER MODAL ===== -->
+<div class="modal-bg" id="supplierModalBg">
+  <div class="modal" style="max-width:520px">
+    <h2>+ New Supplier</h2>
+    <form id="supplierForm">
+      <label>Supplier Name *</label><input id="s_name" required placeholder="e.g. Ahmed Traders" />
+      <label>Phone</label><input id="s_phone" placeholder="03xx-xxxxxxx" />
+      <label>Address</label><input id="s_address" placeholder="Shop address" />
+      <label>Opening Balance (Rs) — Agar pehle ka udhaar hai</label><input id="s_balance" type="number" min="0" step="0.01" value="0" />
+      <div class="modal-actions">
+        <button type="button" class="btn" onclick="closeSupplierModal()">Cancel</button>
+        <button type="submit" class="btn primary">Save Supplier</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  // ============================================================
+  // PURCHASE LOGIC
+  // Business Rules:
+  // - Purchase save hote hi stock += qty (har product ka)
+  // - Cancel hone par stock -= qty (wapas)
+  // - Purchase Return par stock -= qty
+  // - Balance = Grand Total - Paid
+  // ============================================================
+  let purchases = [], products = [], suppliers = [];
+  let currentUser = null, isSupabase = false;
+  let editingPurchaseId = null;
+
+  const P_KEY='mstech_demo_purchases', PR_KEY='mstech_demo_products', S_KEY='mstech_demo_suppliers';
+
+  function loadDemo(key, fallback){
+    try { const v = JSON.parse(localStorage.getItem(key)||'null'); if(Array.isArray(v)) return v; } catch(e){}
+    return fallback;
+  }
+  function saveDemo(key, val){ try{ localStorage.setItem(key, JSON.stringify(val)); }catch(e){} }
+
+  function defaultProducts(){
+    const existing = loadDemo(PR_KEY, null);
+    if(existing) return existing;
+    return [
+      { id:'d1', name:'iPhone Charging Cable', sku:'CAB-001', barcode:'123456789', purchase_price:450, sale_price:850, stock_qty:2, min_stock:10 },
+      { id:'d2', name:'Samsung Galaxy Cover', sku:'COV-001', barcode:'987654321', purchase_price:300, sale_price:650, stock_qty:25, min_stock:10 }
+    ];
+  }
+  function defaultSuppliers(){
+    return [{ id:'s1', name:'Walk-in Supplier', phone:'', address:'', opening_balance:0 },
+            { id:'s2', name:'Ahmed Traders', phone:'0300-1234567', address:'Hall Road, Lahore', opening_balance:0 }];
+  }
+
+  async function loadAll(){
+    if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+      const user = await mstechGetUser();
+      if (user) {
+        isSupabase = true; currentUser = user;
+        const [pRes, prRes, sRes] = await Promise.all([
+          supabaseClient.from('purchases').select('*').order('created_at',{ascending:false}),
+          supabaseClient.from('products').select('*').order('name'),
+          supabaseClient.from('suppliers').select('*').order('name')
+        ]);
+        if (!pRes.error) purchases = pRes.data || [];
+        if (!prRes.error) products = prRes.data || [];
+        if (!sRes.error) suppliers = sRes.data || [];
+        // Items count ke liye purchase_items bhi lao (simple: alag se)
+        // Balance / items list me dikhane ke liye items cache
+        const { data: items } = await supabaseClient.from('purchase_items').select('*');
+        window._purchaseItems = items || [];
+        document.getElementById('modeText').textContent = '✅ Connected to Supabase — Real Data';
+        renderSupplierSelect(); renderTable(); return;
+      }
+    }
+    isSupabase = false;
+    document.getElementById('modeText').textContent = '⚠️ Demo Mode — Supabase keys set karne par Real Data aayega (js/config.js)';
+    products = defaultProducts();
+    suppliers = loadDemo(S_KEY, defaultSuppliers());
+    purchases = loadDemo(P_KEY, []);
+    window._purchaseItems = [];
+    // Demo purchases ke items ko purchase object me hi rakha hai
+    renderSupplierSelect(); renderTable();
+  }
+
+  function supplierName(id){
+    const s = suppliers.find(x=> String(x.id)===String(id));
+    return s ? s.name : '—';
+  }
+  function itemsCount(purchaseId){
+    if (isSupabase) return (window._purchaseItems||[]).filter(i=> String(i.purchase_id)===String(purchaseId)).length;
+    const p = purchases.find(x=> String(x.id)===String(purchaseId));
+    return p?.items?.length || 0;
+  }
+  function fmt(n){ return 'Rs ' + Number(n||0).toLocaleString('en-PK'); }
+
+  function renderSupplierSelect(){
+    const sel = document.getElementById('p_supplier');
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">-- Select Supplier --</option>' + suppliers.map(s=> '<option value="'+s.id+'">'+escapeHtml(s.name)+'</option>').join('');
+    sel.value = cur;
+  }
+
+  function renderTable(){
+    const q = document.getElementById('searchInput').value.trim().toLowerCase();
+    const st = document.getElementById('statusFilter').value;
+    const list = purchases.filter(p=>{
+      if(st && p.status !== st) return false;
+      if(q && !(String(p.invoice_no||'').toLowerCase().includes(q) || supplierName(p.supplier_id).toLowerCase().includes(q))) return false;
+      return true;
+    });
+    const total = purchases.filter(p=>p.status!=='CANCELLED').reduce((s,p)=> s+Number(p.grand_total||0),0);
+    const paid = purchases.filter(p=>p.status!=='CANCELLED').reduce((s,p)=> s+Number(p.paid_amount||0),0);
+    document.getElementById('stTotal').textContent = fmt(total);
+    document.getElementById('stPaid').textContent = fmt(paid);
+    document.getElementById('stBalance').textContent = fmt(total-paid);
+    document.getElementById('stCount').textContent = purchases.filter(p=>p.status!=='CANCELLED').length;
+
+    const tb = document.getElementById('tbody');
+    document.getElementById('emptyBox').style.display = list.length ? 'none':'block';
+    tb.innerHTML = list.map(p=>{
+      const pill = p.status==='CANCELLED' ? '<span class="pill red">Cancelled</span>' : (Number(p.balance||0)>0 ? '<span class="pill amber">Partial</span>' : '<span class="pill green">Paid</span>');
+      return '<tr><td><b>'+escapeHtml(p.invoice_no)+'</b></td><td>'+(p.purchase_date||'')+'</td><td>'+escapeHtml(supplierName(p.supplier_id))+'</td><td>'+itemsCount(p.id)+' items</td><td><b>'+fmt(p.grand_total)+'</b></td><td>'+fmt(p.paid_amount)+'</td><td>'+fmt(p.balance)+'</td><td>'+pill+'</td>' +
+      '<td style="white-space:nowrap">' +
+      (p.status!=='CANCELLED' ? '<button class="btn small green" onclick="payBalance(\''+p.id+'\')">💰 Pay</button> ' : '') +
+      (p.status!=='CANCELLED' ? '<button class="btn small" onclick="purchaseReturn(\''+p.id+'\')">↩ Return</button> ' : '') +
+      (p.status!=='CANCELLED' ? '<button class="btn small danger" onclick="cancelPurchase(\''+p.id+'\')">Cancel</button>' : '') +
+      '</td></tr>';
+    }).join('');
+  }
+  function escapeHtml(s){ return String(s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+  // ===== Purchase Modal =====
+  function openPurchaseModal(){
+    editingPurchaseId = null;
+    document.getElementById('purchaseTitle').textContent = 'New Purchase Invoice';
+    document.getElementById('purchaseForm').reset();
+    document.getElementById('p_date').value = new Date().toISOString().slice(0,10);
+    // Auto invoice no: PUR- + next number
+    document.getElementById('p_invoice').value = 'PUR-' + (1001 + purchases.length);
+    document.getElementById('p_discount').value = 0;
+    document.getElementById('p_tax').value = 0;
+    document.getElementById('p_extra').value = 0;
+    document.getElementById('p_paid').value = 0;
+    document.getElementById('itemsWrap').innerHTML = '';
+    addItemRow(); addItemRow();
+    calcTotals();
+    document.getElementById('purchaseModalBg').classList.add('show');
+  }
+  function closePurchaseModal(){ document.getElementById('purchaseModalBg').classList.remove('show'); }
+  document.getElementById('purchaseModalBg').addEventListener('click', e=>{ if(e.target.id==='purchaseModalBg') closePurchaseModal(); });
+
+  function addItemRow(){
+    const wrap = document.getElementById('itemsWrap');
+    const div = document.createElement('div');
+    div.className = 'item-row';
+    const options = products.map(p=> '<option value="'+p.id+'">'+escapeHtml(p.name)+' — Stock: '+p.stock_qty+' — Cost: '+p.purchase_price+'</option>').join('');
+    div.innerHTML =
+      '<div><label>Product</label><select class="it-product" onchange="onProductChange(this)">'+options+'</select></div>' +
+      '<div><label>Qty</label><input type="number" class="it-qty" min="0.01" step="0.01" value="1" oninput="calcTotals()" /></div>' +
+      '<div><label>Rate (Purchase)</label><input type="number" class="it-rate" min="0" step="0.01" value="0" oninput="calcTotals()" /></div>' +
+      '<div><label>Total</label><input class="it-total" readonly /></div>' +
+      '<button type="button" class="btn danger del" onclick="this.parentElement.remove();calcTotals()">✕</button>';
+    wrap.appendChild(div);
+    onProductChange(div.querySelector('.it-product'));
+    calcTotals();
+  }
+  function onProductChange(sel){
+    const row = sel.closest('.item-row');
+    const p = products.find(x=> String(x.id)===String(sel.value));
+    if(p) row.querySelector('.it-rate').value = p.purchase_price || 0;
+    calcTotals();
+  }
+
+  function calcTotals(){
+    let sub = 0;
+    document.querySelectorAll('.item-row').forEach(row=>{
+      const qty = Number(row.querySelector('.it-qty').value||0);
+      const rate = Number(row.querySelector('.it-rate').value||0);
+      const total = qty * rate;
+      row.querySelector('.it-total').value = fmt(total);
+      sub += total;
+    });
+    const disc = Number(document.getElementById('p_discount').value||0);
+    const tax = Number(document.getElementById('p_tax').value||0);
+    const extra = Number(document.getElementById('p_extra').value||0);
+    const grand = Math.max(0, sub - disc + tax + extra);
+    const paid = Number(document.getElementById('p_paid').value||0);
+    document.getElementById('t_sub').textContent = fmt(sub);
+    document.getElementById('t_grand').textContent = fmt(grand);
+    document.getElementById('t_balance').textContent = fmt(Math.max(0, grand - paid));
+    return { sub, grand, paid, balance: Math.max(0, grand-paid) };
+  }
+
+  // ===== Save Purchase =====
+  document.getElementById('purchaseForm').addEventListener('submit', async function(e){
+    e.preventDefault();
+    const errEl = document.getElementById('formError');
+    const invoiceNo = document.getElementById('p_invoice').value.trim();
+    const supplierId = document.getElementById('p_supplier').value;
+    const date = document.getElementById('p_date').value;
+    if(!invoiceNo){ errEl.textContent='Invoice No zaroori hai.'; return; }
+    if(!supplierId){ errEl.textContent='Supplier select karein.'; return; }
+
+    // Duplicate invoice check (same business me)
+    if(purchases.some(p=> String(p.invoice_no).toLowerCase()===invoiceNo.toLowerCase() && p.status!=='CANCELLED')){
+      errEl.textContent='Ye Invoice No pehle se maujood hai. Doosra Invoice No likhein (duplicate block).'; return;
+    }
+
+    const items = [];
+    let valid = true;
+    document.querySelectorAll('.item-row').forEach(row=>{
+      const pid = row.querySelector('.it-product').value;
+      const qty = Number(row.querySelector('.it-qty').value||0);
+      const rate = Number(row.querySelector('.it-rate').value||0);
+      if(pid && qty>0) items.push({ product_id: pid, qty, rate, total: qty*rate });
+      else if(pid && qty<=0) valid = false;
+    });
+    if(!items.length || !valid){ errEl.textContent='Kam se kam 1 item sahi Qty ke sath add karein.'; return; }
+
+    const { sub, grand, paid, balance } = calcTotals();
+    if(paid > grand){ errEl.textContent='Paid Amount Grand Total se zyada nahi ho sakta.'; return; }
+
+    const btn = document.getElementById('saveBtn');
+    btn.disabled = true; btn.textContent='Saving…';
+
+    try {
+      if (isSupabase && currentUser) {
+        // 1. Purchase header
+        const { data: pur, error: pErr } = await supabaseClient.from('purchases').insert({
+          owner_id: currentUser.id, invoice_no: invoiceNo, supplier_id: supplierId,
+          purchase_date: date, subtotal: sub, discount: Number(document.getElementById('p_discount').value||0),
+          tax: Number(document.getElementById('p_tax').value||0), extra_charges: Number(document.getElementById('p_extra').value||0),
+          grand_total: grand, paid_amount: paid, balance: balance, status:'COMPLETED',
+          note: document.getElementById('p_note').value.trim()
+        }).select().single();
+        if(pErr) throw pErr;
+
+        // 2. Items
+        const dbItems = items.map(it=> ({ owner_id: currentUser.id, purchase_id: pur.id, product_id: it.product_id, qty: it.qty, rate: it.rate, total: it.total }));
+        const { error: iErr } = await supabaseClient.from('purchase_items').insert(dbItems);
+        if(iErr) throw iErr;
+
+        // 3. Payment record (agar paid > 0)
+        if(paid > 0){
+          await supabaseClient.from('purchase_payments').insert({ owner_id: currentUser.id, purchase_id: pur.id, supplier_id: supplierId, amount: paid, payment_method:'Cash', payment_date: date });
+        }
+
+        // 4. STOCK INCREASE + movement log — har item ke liye
+        for(const it of items){
+          const prod = products.find(x=> String(x.id)===String(it.product_id));
+          if(!prod) continue;
+          const newStock = Number(prod.stock_qty||0) + Number(it.qty);
+          await supabaseClient.from('products').update({ stock_qty: newStock }).eq('id', it.product_id);
+          await supabaseClient.from('stock_movements').insert({ owner_id: currentUser.id, product_id: it.product_id, movement_type:'PURCHASE', qty_change: it.qty, stock_after: newStock, ref_type:'purchase', ref_id: pur.id, note:'Purchase '+invoiceNo });
+        }
+        if(typeof mstechLog==='function') mstechLog('CREATE_PURCHASE','Purchases', invoiceNo+' — '+fmt(grand));
+        await loadAll();
+      } else {
+        // Demo Mode
+        const newP = { id:'p'+Date.now(), invoice_no: invoiceNo, supplier_id: supplierId, purchase_date: date,
+          subtotal: sub, discount: Number(document.getElementById('p_discount').value||0), tax: Number(document.getElementById('p_tax').value||0),
+          extra_charges: Number(document.getElementById('p_extra').value||0), grand_total: grand, paid_amount: paid, balance, status:'COMPLETED',
+          note: document.getElementById('p_note').value.trim(), items: items };
+        purchases.unshift(newP);
+        // Stock increase demo
+        items.forEach(it=>{
+          const prod = products.find(x=> String(x.id)===String(it.product_id));
+          if(prod) prod.stock_qty = Number(prod.stock_qty||0) + Number(it.qty);
+        });
+        saveDemo(P_KEY, purchases); saveDemo(PR_KEY, products);
+        renderTable();
+      }
+      closePurchaseModal();
+      if(typeof mstechToast==='function') mstechToast('✅ Purchase saved! Stock updated.');
+    } catch(err){
+      errEl.textContent = 'Error: ' + (err.message||err);
+    } finally { btn.disabled=false; btn.textContent='Save Purchase & Update Stock'; }
+  });
+
+  // ===== Pay Balance =====
+  async function payBalance(id){
+    const p = purchases.find(x=> String(x.id)===String(id));
+    if(!p) return;
+    if(Number(p.balance||0)<=0){ alert('Is invoice ka koi balance baqi nahi.'); return; }
+    const val = prompt('Pay Balance for ' + p.invoice_no + '\nBaqi Balance: ' + fmt(p.balance) + '\n\nKitni payment karni hai?', p.balance);
+    if(val===null) return;
+    const amt = Number(val);
+    if(isNaN(amt) || amt<=0 || amt>Number(p.balance)){ alert('Valid amount likhein (0 se zyada, balance se zyada nahi).'); return; }
+
+    if(isSupabase && currentUser){
+      const newPaid = Number(p.paid_amount)+amt;
+      const newBal = Number(p.grand_total)-newPaid;
+      const { error } = await supabaseClient.from('purchases').update({ paid_amount:newPaid, balance:newBal }).eq('id', id);
+      if(error){ alert('Error: '+error.message); return; }
+      await supabaseClient.from('purchase_payments').insert({ owner_id: currentUser.id, purchase_id: id, supplier_id: p.supplier_id, amount: amt, payment_method:'Cash', payment_date: new Date().toISOString().slice(0,10) });
+      await loadAll();
+    } else {
+      p.paid_amount = Number(p.paid_amount)+amt;
+      p.balance = Number(p.grand_total)-Number(p.paid_amount);
+      saveDemo(P_KEY, purchases); renderTable();
+    }
+    if(typeof mstechToast==='function') mstechToast('✅ Payment of '+fmt(amt)+' recorded!');
+  }
+
+  // ===== Cancel Purchase (stock wapas) =====
+  async function cancelPurchase(id){
+    const p = purchases.find(x=> String(x.id)===String(id));
+    if(!p) return;
+    if(!confirm('Kya "'+p.invoice_no+'" ko CANCEL karna hai?\nStock wapas minus ho jayega aur ye invoice active nahi rahegi.')) return;
+
+    if(isSupabase && currentUser){
+      // Items lao aur stock minus karo
+      const { data: items } = await supabaseClient.from('purchase_items').select('*').eq('purchase_id', id);
+      for(const it of (items||[])){
+        const prod = products.find(x=> String(x.id)===String(it.product_id));
+        if(!prod) continue;
+        const newStock = Math.max(0, Number(prod.stock_qty||0) - Number(it.qty));
+        await supabaseClient.from('products').update({ stock_qty: newStock }).eq('id', it.product_id);
+        await supabaseClient.from('stock_movements').insert({ owner_id: currentUser.id, product_id: it.product_id, movement_type:'PURCHASE_RETURN', qty_change: -Number(it.qty), stock_after: newStock, ref_type:'purchase_cancel', ref_id: id, note:'Cancel Purchase '+p.invoice_no });
+      }
+      await supabaseClient.from('purchases').update({ status:'CANCELLED' }).eq('id', id);
+      await loadAll();
+    } else {
+      (p.items||[]).forEach(it=>{
+        const prod = products.find(x=> String(x.id)===String(it.product_id));
+        if(prod) prod.stock_qty = Math.max(0, Number(prod.stock_qty||0) - Number(it.qty));
+      });
+      p.status='CANCELLED';
+      saveDemo(P_KEY, purchases); saveDemo(PR_KEY, products); renderTable();
+    }
+    if(typeof mstechToast==='function') mstechToast('Purchase cancelled, stock reversed.');
+  }
+
+  // ===== Purchase Return (ek item / poori purchase wapas) =====
+  async function purchaseReturn(id){
+    const p = purchases.find(x=> String(x.id)===String(id));
+    if(!p) return;
+    if(!confirm('Purchase Return:\n"'+p.invoice_no+'" ki poori qty wapas karni hai?\nStock minus ho jayega.\n\nOK = Full Return, Cancel = Ruk jao')) return;
+    // Full return = cancel jaisa, lekin status RETURNED jaisa treat karenge — yahan CANCELLED use karte hain taake reports me count na ho
+    // Simpler: cancel wali logic reuse karo
+    await cancelPurchase(id);
+  }
+
+  // ===== Supplier Modal =====
+  function openSupplierModal(){ document.getElementById('supplierModalBg').classList.add('show'); }
+  function closeSupplierModal(){ document.getElementById('supplierModalBg').classList.remove('show'); }
+  document.getElementById('supplierModalBg').addEventListener('click', e=>{ if(e.target.id==='supplierModalBg') closeSupplierModal(); });
+
+  document.getElementById('supplierForm').addEventListener('submit', async function(e){
+    e.preventDefault();
+    const payload = { name: document.getElementById('s_name').value.trim(), phone: document.getElementById('s_phone').value.trim(), address: document.getElementById('s_address').value.trim(), opening_balance: Number(document.getElementById('s_balance').value||0) };
+    if(!payload.name){ alert('Supplier Name zaroori hai.'); return; }
+    if(isSupabase && currentUser){
+      const { error } = await supabaseClient.from('suppliers').insert({ owner_id: currentUser.id, ...payload });
+      if(error){ alert('Error: '+error.message); return; }
+      await loadAll();
+    } else {
+      suppliers.unshift({ id:'s'+Date.now(), ...payload });
+      saveDemo(S_KEY, suppliers); renderSupplierSelect(); renderTable();
+    }
+    document.getElementById('supplierForm').reset();
+    closeSupplierModal();
+    if(typeof mstechToast==='function') mstechToast('✅ Supplier added!');
+  });
+
+  loadAll();
+</script>
+</body>
+</html>
