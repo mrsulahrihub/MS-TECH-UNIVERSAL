@@ -16,8 +16,8 @@
 ============================================================ */
 
 // ---- 1. APNI KEYS YAHAN DALO ----
-const SUPABASE_URL = "https://YOUR-PROJECT-REF.supabase.co";
-const SUPABASE_ANON_KEY = "YOUR-ANON-PUBLIC-KEY-HERE";
+const SUPABASE_URL = "https://kzjavpexrrvaqqmnmoci.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_EPEnuBUO7Zi0Z88IvZ_SaQ_BUksItM7";
 
 // ---- 2. Supabase Client banana ----
 // Ye file har page par sabse pehle load hogi, supabase-js CDN ke baad.
