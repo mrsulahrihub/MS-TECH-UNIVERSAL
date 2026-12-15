@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<!-- ============================================================
+  MS.TECH Universal ERP
+  File 09a: expenses.html — Expense Management
+  Step 10: Expenses
+  Features: Expense Entry, Categories, Add/Edit/Delete,
+  Date + Category Filter, Monthly Total, Category-wise
+  Summary, Payment Method (Cash / Bank), Receipt Note
+  Data: Supabase > expenses, accounts
+  Agar Supabase nahi hai to Demo Mode (localStorage).
+  Business Rule: Expense save hote hi selected account
+  ka balance kam ho jayega (agar account select hai).
+============================================================ -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Expenses — MS.TECH Universal ERP</title>
+  <link rel="stylesheet" href="assets/css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script src="js/shop-context.js"></script>
+
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+    body{background:#0b1220;color:#fff;min-height:100vh}
+    a{color:inherit;text-decoration:none}
+    .layout{display:flex;min-height:100vh}
+    .sidebar{width:250px;flex-shrink:0;background:rgba(255,255,255,.06);border-right:1px solid rgba(255,255,255,.12);padding:20px 14px;position:sticky;top:0;height:100vh}
+    .brand{font-weight:900;font-size:22px;padding:4px 10px 14px}.brand span{color:#38bdf8}
+    .brand small{display:block;font-size:10px;letter-spacing:2px;color:#94a3b8;margin-top:2px}
+    .nav-item{display:flex;gap:10px;padding:11px 12px;border-radius:11px;color:#cbd5e1;font-size:14px}
+    .nav-item:hover{background:rgba(255,255,255,.08)}.nav-item.active{background:#0284c7;color:#fff;font-weight:600}
+    .main{flex:1;padding:22px;min-width:0}
+    .topbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+    .topbar h1{font-size:24px}.topbar p{color:#94a3b8;font-size:13px}
+    .top-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+    .btn{padding:10px 16px;border-radius:11px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;cursor:pointer;font-size:13.5px}
+    .btn.primary{background:#0284c7;border-color:#0284c7;font-weight:600}
+    .btn.danger{background:rgba(244,63,94,.18);border-color:rgba(244,63,94,.4);color:#fda4af}
+    .btn.small{padding:7px 11px;font-size:12.5px}
+    input,select{padding:11px 12px;border-radius:11px;border:1px solid #334155;background:#1e293b;color:#fff;outline:none;font-size:14px;width:100%}
+    input:focus,select:focus{border-color:#38bdf8}
+    label{display:block;font-size:13px;color:#cbd5e1;margin:12px 0 6px}
+    .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
+    .stat{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px}
+    .stat .l{font-size:13px;color:#94a3b8}.stat .v{font-size:22px;font-weight:800;margin-top:6px}
+    .panel{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:16px;overflow-x:auto;margin-bottom:14px}
+    table{width:100%;border-collapse:collapse;font-size:13.5px;min-width:700px}
+    th{text-align:left;color:#94a3b8;padding:10px 8px;border-bottom:1px solid rgba(255,255,255,.12)}
+    td{padding:11px 8px;border-bottom:1px solid rgba(255,255,255,.07)}
+    .pill{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+    .pill.blue{background:rgba(56,189,248,.2);color:#7dd3fc}.pill.green{background:rgba(34,197,94,.2);color:#86efac}
+    .empty{padding:30px;text-align:center;color:#94a3b8}
+    .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:flex-start;justify-content:center;padding:22px;z-index:99;overflow:auto}
+    .modal-bg.show{display:flex}
+    .modal{background:#0f172a;border:1px solid rgba(255,255,255,.15);border-radius:20px;padding:24px;width:100%;max-width:620px}
+    .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+    .modal-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
+    .cat-bar{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:13.5px}
+    @media(max-width:900px){.sidebar{display:none}.stats{grid-template-columns:1fr 1fr}.grid2{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">MS.<span>TECH</span><small>UNIVERSAL ERP</small></div>
+    <a class="nav-item" href="dashboard.html">📊 Dashboard</a>
+    <a class="nav-item" href="inventory.html">📦 Inventory</a>
+    <a class="nav-item" href="purchases.html">🛒 Purchases</a>
+    <a class="nav-item" href="sales.html">🧾 Sales / POS</a>
+    <a class="nav-item" href="customers.html">👥 Customers</a>
+    <a class="nav-item" href="suppliers.html">🏭 Suppliers</a>
+    <a class="nav-item active" href="expenses.html">💸 Expenses</a>
+    <a class="nav-item" href="accounts.html">🏦 Accounts</a>
+    <a class="nav-item" href="reports.html">📈 Reports</a>
+    <a class="nav-item" href="settings.html">⚙️ Settings</a>
+    <div style="margin-top:20px;border-top:1px solid rgba(255,255,255,.12);padding-top:14px">
+      <button class="btn" style="width:100%" onclick="window.location.href='dashboard.html'">← Back to Dashboard</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div><h1>💸 Expenses</h1><p id="modeText">Loading…</p></div>
+      <div class="top-actions">
+        <button class="btn" onclick="exportCSV()">⬇ Export CSV</button>
+        <button class="btn primary" onclick="openAddModal()">+ New Expense</button>
+      </div>
+    </div>
+
+    <section class="stats">
+      <div class="stat"><div class="l">Today's Expenses</div><div class="v" id="stToday">Rs 0</div></div>
+      <div class="stat"><div class="l">This Month</div><div class="v" id="stMonth">Rs 0</div></div>
+      <div class="stat"><div class="l">All Time</div><div class="v" id="stAll">Rs 0</div></div>
+      <div class="stat"><div class="l">Entries</div><div class="v" id="stCount">0</div></div>
+    </section>
+
+    <div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap">
+      <input id="searchInput" placeholder="🔍 Search title, note…" oninput="renderTable()" style="flex:2;min-width:180px" />
+      <select id="catFilter" onchange="renderTable()" style="flex:1;min-width:150px"><option value="">All Categories</option></select>
+      <input id="monthFilter" type="month" onchange="renderTable()" style="flex:1;min-width:150px" />
+      <button class="btn" onclick="clearFilters()">Clear</button>
+    </div>
+
+    <div class="panel">
+      <h3 style="font-size:16px;margin-bottom:10px">📊 Category-wise Summary <span id="catSummaryMonth" style="color:#94a3b8;font-weight:400;font-size:13px"></span></h3>
+      <div id="catSummary"></div>
+    </div>
+
+    <div class="panel">
+      <table>
+        <thead><tr><th>Date</th><th>Title</th><th>Category</th><th>Account</th><th>Method</th><th>Amount</th><th>Action</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+      <div class="empty" id="emptyBox" style="display:none">No expenses yet. <b>+ New Expense</b> se pehla kharcha add karein.</div>
+    </div>
+  </main>
+</div>
+
+<!-- ADD / EDIT MODAL -->
+<div class="modal-bg" id="formModalBg">
+  <div class="modal">
+    <h2 id="formTitle">New Expense</h2>
+    <form id="expenseForm">
+      <label>Expense Title *</label><input id="f_title" required placeholder="e.g. Shop Rent, Electricity Bill, Tea" />
+      <div class="grid2">
+        <div><label>Category *</label><select id="f_category" required></select></div>
+        <div><label>Date *</label><input id="f_date" type="date" required /></div>
+        <div><label>Amount (Rs) *</label><input id="f_amount" type="number" min="0.01" step="0.01" required placeholder="0" /></div>
+        <div><label>Payment Method</label><select id="f_method"><option value="Cash">💵 Cash</option><option value="Bank">🏦 Bank</option></select></div>
+      </div>
+      <label>Pay From Account (optional — balance auto kam hoga)</label><select id="f_account"><option value="">-- No Account / Cash Drawer --</option></select>
+      <label>Note</label><input id="f_note" placeholder="Optional note" />
+      <p id="formError" style="color:#fda4af;font-size:13px;margin-top:10px;min-height:18px"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn" onclick="closeFormModal()">Cancel</button>
+        <button type="submit" class="btn primary" id="saveBtn">Save Expense</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  // ============================================================
+  // EXPENSE LOGIC
+  // - Expense save -> account balance -= amount (agar account select hai)
+  // - Expense delete -> account balance += amount (wapas)
+  // - Expense edit -> purana reverse + naya apply
+  // ============================================================
+  let expenses = [], accounts = [];
+  let currentUser = null, isSupabase = false, editingId = null;
+  const E_KEY='mstech_demo_expenses', A_KEY='mstech_demo_accounts';
+
+  const CATEGORIES = ['Rent','Salary','Electricity','Internet / Phone','Transport','Marketing','Repair / Maintenance','Packing','Food / Tea','Office Supplies','Tax / Fee','Other'];
+
+  function loadDemo(key, fb){ try{ const v=JSON.parse(localStorage.getItem(key)||'null'); if(Array.isArray(v)) return v; }catch(e){} return fb; }
+  function saveDemo(key,v){ try{ localStorage.setItem(key, JSON.stringify(v)); }catch(e){} }
+  function fmt(n){ return 'Rs ' + Number(n||0).toLocaleString('en-PK'); }
+  function escapeHtml(s){ return String(s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function todayStr(){ return new Date().toISOString().slice(0,10); }
+  function monthStr(){ return todayStr().slice(0,7); }
+
+  async function loadAll(){
+    if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+      const user = await mstechGetUser();
+      if (user) {
+        isSupabase = true; currentUser = user;
+        const [eRes, aRes] = await Promise.all([
+          supabaseClient.from('expenses').select('*').order('expense_date',{ascending:false}),
+          supabaseClient.from('accounts').select('*').order('name')
+        ]);
+        if(!eRes.error) expenses = eRes.data || [];
+        if(!aRes.error) accounts = aRes.data || [];
+        document.getElementById('modeText').textContent = '✅ Connected to Supabase — Real Data';
+        renderSelects(); renderTable(); return;
+      }
+    }
+    isSupabase = false;
+    document.getElementById('modeText').textContent = '⚠️ Demo Mode — Supabase keys set karne par Real Data aayega';
+    expenses = loadDemo(E_KEY, []);
+    accounts = loadDemo(A_KEY, [
+      { id:'a1', name:'Cash Drawer', type:'Cash', balance: 50000 },
+      { id:'a2', name:'Bank — Meezan', type:'Bank', balance: 150000 }
+    ]);
+    renderSelects(); renderTable();
+  }
+
+  function renderSelects(){
+    const catSel = document.getElementById('f_category');
+    catSel.innerHTML = CATEGORIES.map(c=> '<option value="'+c+'">'+c+'</option>').join('');
+    const filterSel = document.getElementById('catFilter');
+    filterSel.innerHTML = '<option value="">All Categories</option>' + CATEGORIES.map(c=> '<option value="'+c+'">'+c+'</option>').join('');
+    const accSel = document.getElementById('f_account');
+    accSel.innerHTML = '<option value="">-- No Account / Cash Drawer --</option>' + accounts.map(a=> '<option value="'+a.id+'">'+escapeHtml(a.name)+' — '+fmt(a.balance)+'</option>').join('');
+  }
+
+  function accountName(id){
+    if(!id) return '—';
+    const a = accounts.find(x=> String(x.id)===String(id));
+    return a ? a.name : '—';
+  }
+
+  function renderTable(){
+    const q = document.getElementById('searchInput').value.trim().toLowerCase();
+    const cat = document.getElementById('catFilter').value;
+    const month = document.getElementById('monthFilter').value;
+    let list = [...expenses];
+    if(q) list = list.filter(e=> String(e.title||'').toLowerCase().includes(q) || String(e.note||'').toLowerCase().includes(q));
+    if(cat) list = list.filter(e=> e.category===cat);
+    if(month) list = list.filter(e=> String(e.expense_date||'').startsWith(month));
+
+    const today = expenses.filter(e=> e.expense_date===todayStr()).reduce((s,e)=> s+Number(e.amount||0),0);
+    const thisMonth = expenses.filter(e=> String(e.expense_date||'').startsWith(monthStr())).reduce((s,e)=> s+Number(e.amount||0),0);
+    const all = expenses.reduce((s,e)=> s+Number(e.amount||0),0);
+    document.getElementById('stToday').textContent = fmt(today);
+    document.getElementById('stMonth').textContent = fmt(thisMonth);
+    document.getElementById('stAll').textContent = fmt(all);
+    document.getElementById('stCount').textContent = expenses.length;
+
+    // Category summary (filtered list par)
+    document.getElementById('catSummaryMonth').textContent = month ? '('+month+')' : '(All)';
+    const byCat = {};
+    list.forEach(e=>{ byCat[e.category] = (byCat[e.category]||0) + Number(e.amount||0); });
+    const sorted = Object.entries(byCat).sort((a,b)=> b[1]-a[1]);
+    const max = sorted.length ? sorted[0][1] : 1;
+    document.getElementById('catSummary').innerHTML = sorted.length ? sorted.map(([c,amt])=>{
+      const pct = Math.round((amt/max)*100);
+      return '<div class="cat-bar"><span>'+escapeHtml(c)+'</span><span style="display:flex;gap:10px;align-items:center"><span style="display:inline-block;width:120px;height:8px;background:rgba(255,255,255,.1);border-radius:99px;overflow:hidden"><span style="display:block;width:'+pct+'%;height:100%;background:#38bdf8"></span></span><b>'+fmt(amt)+'</b></span></div>';
+    }).join('') : '<p style="color:#94a3b8;font-size:13px">Koi expense nahi hai.</p>';
+
+    const tb = document.getElementById('tbody');
+    document.getElementById('emptyBox').style.display = list.length ? 'none':'block';
+    tb.innerHTML = list.map(e=>{
+      return '<tr><td>'+(e.expense_date||'')+'</td><td><b>'+escapeHtml(e.title)+'</b><div style="color:#94a3b8;font-size:12px">'+escapeHtml(e.note||'')+'</div></td>' +
+      '<td><span class="pill blue">'+escapeHtml(e.category)+'</span></td><td>'+escapeHtml(accountName(e.account_id))+'</td><td>'+escapeHtml(e.payment_method||'')+'</td>' +
+      '<td><b style="color:#fda4af">'+fmt(e.amount)+'</b></td>' +
+      '<td style="white-space:nowrap"><button class="btn small" onclick="editExpense(\''+e.id+'\')">✏️</button> <button class="btn small danger" onclick="deleteExpense(\''+e.id+'\')">🗑️</button></td></tr>';
+    }).join('');
+  }
+  function clearFilters(){ document.getElementById('searchInput').value=''; document.getElementById('catFilter').value=''; document.getElementById('monthFilter').value=''; renderTable(); }
+
+  function openAddModal(){
+    editingId = null;
+    document.getElementById('formTitle').textContent = 'New Expense';
+    document.getElementById('expenseForm').reset();
+    document.getElementById('f_date').value = todayStr();
+    document.getElementById('f_method').value = 'Cash';
+    renderSelects();
+    document.getElementById('formError').textContent = '';
+    document.getElementById('formModalBg').classList.add('show');
+  }
+  function closeFormModal(){ document.getElementById('formModalBg').classList.remove('show'); }
+  document.getElementById('formModalBg').addEventListener('click', e=>{ if(e.target.id==='formModalBg') closeFormModal(); });
+
+  function editExpense(id){
+    const e = expenses.find(x=> String(x.id)===String(id)); if(!e) return;
+    editingId = e.id;
+    document.getElementById('formTitle').textContent = 'Edit Expense';
+    document.getElementById('f_title').value = e.title||'';
+    document.getElementById('f_category').value = e.category||'Other';
+    document.getElementById('f_date').value = e.expense_date||todayStr();
+    document.getElementById('f_amount').value = e.amount||0;
+    document.getElementById('f_method').value = e.payment_method||'Cash';
+    renderSelects();
+    document.getElementById('f_account').value = e.account_id||'';
+    document.getElementById('f_note').value = e.note||'';
+    document.getElementById('formModalBg').classList.add('show');
+  }
+
+  // Account balance adjust — Supabase + Demo dono ke liye
+  async function adjustAccount(accountId, delta){
+    if(!accountId) return;
+    const acc = accounts.find(x=> String(x.id)===String(accountId));
+    if(!acc) return;
+    const newBal = Number(acc.balance||0) + Number(delta);
+    if(isSupabase && currentUser){
+      await supabaseClient.from('accounts').update({ balance: newBal }).eq('id', accountId);
+    } else {
+      acc.balance = newBal;
+      saveDemo(A_KEY, accounts);
+    }
+  }
+
+  document.getElementById('expenseForm').addEventListener('submit', async function(e){
+    e.preventDefault();
+    const title = document.getElementById('f_title').value.trim();
+    const amount = Number(document.getElementById('f_amount').value||0);
+    if(!title){ document.getElementById('formError').textContent='Title zaroori hai.'; return; }
+    if(!amount || amount<=0){ document.getElementById('formError').textContent='Valid amount likhein.'; return; }
+    const payload = { title, category: document.getElementById('f_category').value, expense_date: document.getElementById('f_date').value,
+      amount, payment_method: document.getElementById('f_method').value, account_id: document.getElementById('f_account').value || null, note: document.getElementById('f_note').value.trim() };
+    const btn = document.getElementById('saveBtn'); btn.disabled=true; btn.textContent='Saving…';
+    try{
+      if(isSupabase && currentUser){
+        if(editingId){
+          const old = expenses.find(x=> String(x.id)===String(editingId));
+          // Purana reverse: purane account ko wapas
+          if(old && old.account_id) await adjustAccount(old.account_id, Number(old.amount||0));
+          const { error } = await supabaseClient.from('expenses').update(payload).eq('id', editingId);
+          if(error) throw error;
+          // Naya apply
+          if(payload.account_id) await adjustAccount(payload.account_id, -amount);
+        } else {
+          const { error } = await supabaseClient.from('expenses').insert({ owner_id: currentUser.id, ...payload });
+          if(error) throw error;
+          if(payload.account_id) await adjustAccount(payload.account_id, -amount);
+        }
+        await loadAll();
+      } else {
+        if(editingId){
+          const i = expenses.findIndex(x=> String(x.id)===String(editingId));
+          if(i>=0){
+            const old = expenses[i];
+            if(old.account_id) await adjustAccount(old.account_id, Number(old.amount||0));
+            expenses[i] = { ...old, ...payload };
+            if(payload.account_id) await adjustAccount(payload.account_id, -amount);
+          }
+        } else {
+          expenses.unshift({ id:'e'+Date.now(), ...payload });
+          if(payload.account_id) await adjustAccount(payload.account_id, -amount);
+        }
+        saveDemo(E_KEY, expenses); renderTable(); renderSelects();
+      }
+      closeFormModal();
+      if(typeof mstechToast==='function') mstechToast('✅ Expense saved!');
+    } catch(err){ document.getElementById('formError').textContent='Error: '+(err.message||err); }
+    finally{ btn.disabled=false; btn.textContent='Save Expense'; }
+  });
+
+  async function deleteExpense(id){
+    const e = expenses.find(x=> String(x.id)===String(id)); if(!e) return;
+    if(!confirm('Kya "'+e.title+' — '+fmt(e.amount)+'" ko delete karna hai?\nAccount ka paisa wapas aa jayega.')) return;
+    if(isSupabase && currentUser){
+      const { error } = await supabaseClient.from('expenses').delete().eq('id', id);
+      if(error){ alert('Error: '+error.message); return; }
+      if(e.account_id) await adjustAccount(e.account_id, Number(e.amount||0));
+      await loadAll();
+    } else {
+      expenses = expenses.filter(x=> String(x.id)!==String(id));
+      if(e.account_id) await adjustAccount(e.account_id, Number(e.amount||0));
+      saveDemo(E_KEY, expenses); renderTable(); renderSelects();
+    }
+    if(typeof mstechToast==='function') mstechToast('🗑️ Expense deleted, account restored.');
+  }
+
+  function exportCSV(){
+    if(!expenses.length){ alert('Export ke liye koi expense nahi.'); return; }
+    let csv='Date,Title,Category,Account,Method,Amount,Note\n';
+    expenses.forEach(e=>{
+      csv += [e.expense_date,e.title,e.category,accountName(e.account_id),e.payment_method,e.amount,e.note].map(v=> '"'+String(v??'').replace(/"/g,'""')+'"').join(',')+'\n';
+    });
+    const blob=new Blob([csv],{type:'text/csv'}); const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob); a.download='mstech-expenses-'+todayStr()+'.csv'; a.click();
+  }
+
+  loadAll();
+</script>
+</body>
+</html>
