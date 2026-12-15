@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<!-- ============================================================
+  MS.TECH Universal ERP
+  File 12: users.html — Staff / Users & Roles
+  Step 13: Users & Permissions
+  Features:
+  - Staff / User Accounts (Name, Username, Phone, Role)
+  - Roles: Admin, Manager, Cashier, Stock Keeper
+  - Permission Matrix (har role ko kya-kya allowed hai)
+  - Active / Inactive (Inactive user login nahi kar sakega)
+  - PIN / Password (Demo me local, Real me Supabase Auth se link)
+  Data: localStorage > mstech_demo_users (Demo Mode)
+        Supabase > users (agar connected hai)
+  Business Rules:
+  - Kam se kam 1 Admin hamesha rahega (last Admin delete nahi hoga)
+  - Username unique hoga (duplicate block)
+  - Inactive user ko POS / Dashboard par rokna baad me login se hoga
+============================================================ -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Users & Staff — MS.TECH Universal ERP</title>
+  <link rel="stylesheet" href="assets/css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script src="js/shop-context.js"></script>
+
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+    body{background:#0b1220;color:#fff;min-height:100vh}
+    a{color:inherit;text-decoration:none}
+    .layout{display:flex;min-height:100vh}
+    .sidebar{width:250px;flex-shrink:0;background:rgba(255,255,255,.06);border-right:1px solid rgba(255,255,255,.12);padding:20px 14px;position:sticky;top:0;height:100vh}
+    .brand{font-weight:900;font-size:22px;padding:4px 10px 14px}.brand span{color:#38bdf8}
+    .brand small{display:block;font-size:10px;letter-spacing:2px;color:#94a3b8;margin-top:2px}
+    .nav-item{display:flex;gap:10px;padding:11px 12px;border-radius:11px;color:#cbd5e1;font-size:14px}
+    .nav-item:hover{background:rgba(255,255,255,.08)}.nav-item.active{background:#0284c7;color:#fff;font-weight:600}
+    .main{flex:1;padding:22px;min-width:0}
+    .topbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+    .topbar h1{font-size:24px}.topbar p{color:#94a3b8;font-size:13px}
+    .top-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+    .btn{padding:10px 16px;border-radius:11px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;cursor:pointer;font-size:13.5px}
+    .btn.primary{background:#0284c7;border-color:#0284c7;font-weight:600}
+    .btn.green{background:rgba(34,197,94,.18);border-color:rgba(34,197,94,.4);color:#86efac}
+    .btn.danger{background:rgba(244,63,94,.18);border-color:rgba(244,63,94,.4);color:#fda4af}
+    .btn.small{padding:7px 11px;font-size:12.5px}
+    input,select{padding:11px 12px;border-radius:11px;border:1px solid #334155;background:#1e293b;color:#fff;outline:none;font-size:14px;width:100%}
+    input:focus,select:focus{border-color:#38bdf8}
+    label{display:block;font-size:13px;color:#cbd5e1;margin:12px 0 6px}
+    .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
+    .stat{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px}
+    .stat .l{font-size:13px;color:#94a3b8}.stat .v{font-size:22px;font-weight:800;margin-top:6px}
+    .panel{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:16px;overflow-x:auto;margin-bottom:14px}
+    table{width:100%;border-collapse:collapse;font-size:13.5px;min-width:720px}
+    th{text-align:left;color:#94a3b8;padding:10px 8px;border-bottom:1px solid rgba(255,255,255,.12)}
+    td{padding:11px 8px;border-bottom:1px solid rgba(255,255,255,.07)}
+    .avatar{width:38px;height:38px;border-radius:50%;background:#0284c7;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;flex-shrink:0}
+    .pill{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+    .pill.red{background:rgba(244,63,94,.2);color:#fda4af}.pill.blue{background:rgba(56,189,248,.2);color:#7dd3fc}
+    .pill.green{background:rgba(34,197,94,.2);color:#86efac}.pill.amber{background:rgba(245,158,11,.2);color:#fcd34d}
+    .pill.grey{background:rgba(148,163,184,.2);color:#cbd5e1}
+    .empty{padding:30px;text-align:center;color:#94a3b8}
+    .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:flex-start;justify-content:center;padding:22px;z-index:99;overflow:auto}
+    .modal-bg.show{display:flex}
+    .modal{background:#0f172a;border:1px solid rgba(255,255,255,.15);border-radius:20px;padding:24px;width:100%;max-width:620px}
+    .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+    .modal-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
+    .perm-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:8px}
+    .perm-item{display:flex;gap:8px;align-items:center;background:rgba(255,255,255,.05);padding:9px 11px;border-radius:10px;font-size:13.5px}
+    .perm-item input{width:auto;accent-color:#0284c7;transform:scale(1.2)}
+    .perm-item.locked{opacity:.55}
+    @media(max-width:900px){.sidebar{display:none}.stats{grid-template-columns:1fr 1fr}.grid2,.perm-grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">MS.<span>TECH</span><small>UNIVERSAL ERP</small></div>
+    <a class="nav-item" href="dashboard.html">📊 Dashboard</a>
+    <a class="nav-item" href="inventory.html">📦 Inventory</a>
+    <a class="nav-item" href="purchases.html">🛒 Purchases</a>
+    <a class="nav-item" href="sales.html">🧾 Sales / POS</a>
+    <a class="nav-item" href="customers.html">👥 Customers</a>
+    <a class="nav-item" href="suppliers.html">🏭 Suppliers</a>
+    <a class="nav-item" href="expenses.html">💸 Expenses</a>
+    <a class="nav-item" href="accounts.html">🏦 Accounts</a>
+    <a class="nav-item" href="reports.html">📈 Reports</a>
+    <a class="nav-item" href="settings.html">⚙️ Settings</a>
+    <a class="nav-item active" href="users.html">👤 Users & Staff</a>
+    <div style="margin-top:20px;border-top:1px solid rgba(255,255,255,.12);padding-top:14px">
+      <button class="btn" style="width:100%" onclick="window.location.href='dashboard.html'">← Back to Dashboard</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div><h1>👤 Users & Staff</h1><p id="modeText">Loading…</p></div>
+      <div class="top-actions">
+        <button class="btn" onclick="exportCSV()">⬇ Export CSV</button>
+        <button class="btn primary" onclick="openAddModal()">+ New User</button>
+      </div>
+    </div>
+
+    <section class="stats">
+      <div class="stat"><div class="l">Total Users</div><div class="v" id="stTotal">0</div></div>
+      <div class="stat"><div class="l">Active</div><div class="v" style="color:#86efac" id="stActive">0</div></div>
+      <div class="stat"><div class="l">Admins</div><div class="v" id="stAdmin">0</div></div>
+      <div class="stat"><div class="l">Inactive</div><div class="v" style="color:#fda4af" id="stInactive">0</div></div>
+    </section>
+
+    <!-- ROLE GUIDE -->
+    <div class="panel">
+      <h3 style="font-size:16px;margin-bottom:10px">🔐 Role Guide — Har Role Kya Kar Sakta Hai?</h3>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">
+        <div style="background:rgba(244,63,94,.1);border:1px solid rgba(244,63,94,.3);padding:12px;border-radius:12px"><b style="color:#fda4af">👑 Admin</b><div style="font-size:12.5px;color:#cbd5e1;margin-top:4px">Sab kuch — Settings, Users, Delete, Reports, Accounts</div></div>
+        <div style="background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.3);padding:12px;border-radius:12px"><b style="color:#7dd3fc">🧑‍💼 Manager</b><div style="font-size:12.5px;color:#cbd5e1;margin-top:4px">Sales, Purchases, Inventory, Reports — Settings/Users nahi</div></div>
+        <div style="background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.3);padding:12px;border-radius:12px"><b style="color:#86efac">🧾 Cashier</b><div style="font-size:12.5px;color:#cbd5e1;margin-top:4px">Sirf POS / Sales + Customers — Delete nahi</div></div>
+        <div style="background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.3);padding:12px;border-radius:12px"><b style="color:#fcd34d">📦 Stock Keeper</b><div style="font-size:12.5px;color:#cbd5e1;margin-top:4px">Inventory + Purchases — Sales/Accounts nahi</div></div>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap">
+      <input id="searchInput" placeholder="🔍 Search name, username…" oninput="renderTable()" style="flex:2;min-width:180px" />
+      <select id="roleFilter" onchange="renderTable()" style="flex:1;min-width:150px">
+        <option value="">All Roles</option><option value="Admin">Admin</option><option value="Manager">Manager</option><option value="Cashier">Cashier</option><option value="Stock Keeper">Stock Keeper</option>
+      </select>
+      <select id="statusFilter" onchange="renderTable()" style="flex:1;min-width:140px">
+        <option value="">All Status</option><option value="Active">Active</option><option value="Inactive">Inactive</option>
+      </select>
+    </div>
+
+    <div class="panel">
+      <table>
+        <thead><tr><th>User</th><th>Username</th><th>Role</th><th>Phone</th><th>Permissions</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+      <div class="empty" id="emptyBox" style="display:none">No users yet. <b>+ New User</b> se pehla staff member add karein.</div>
+    </div>
+  </main>
+</div>
+
+<!-- ADD / EDIT MODAL -->
+<div class="modal-bg" id="formModalBg">
+  <div class="modal">
+    <h2 id="formTitle">New User</h2>
+    <form id="userForm">
+      <div class="grid2">
+        <div><label>Full Name *</label><input id="f_name" required placeholder="e.g. Ali Raza" /></div>
+        <div><label>Username * (Login ke liye)</label><input id="f_username" required placeholder="e.g. ali" /></div>
+        <div><label>Phone</label><input id="f_phone" placeholder="03xx-xxxxxxx" /></div>
+        <div><label>Role *</label>
+          <select id="f_role" onchange="applyRoleDefaults()"><option value="Admin">👑 Admin</option><option value="Manager">🧑‍💼 Manager</option><option value="Cashier">🧾 Cashier</option><option value="Stock Keeper">📦 Stock Keeper</option></select>
+        </div>
+        <div><label>PIN / Password *</label><input id="f_pin" type="password" required placeholder="Kam se kam 4 digits" minlength="4" /></div>
+        <div><label>Status</label>
+          <select id="f_status"><option value="Active">✅ Active</option><option value="Inactive">⛔ Inactive</option></select>
+        </div>
+      </div>
+
+      <label style="margin-top:16px">Permissions — is user ko kya-kya allowed hai?</label>
+      <p style="color:#94a3b8;font-size:12.5px">Role select karne par permissions auto set ho jayengi, chaaho to haath se bhi badal sakte ho.</p>
+      <div class="perm-grid" id="permGrid"></div>
+
+      <p id="formError" style="color:#fda4af;font-size:13px;margin-top:10px;min-height:18px"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn" onclick="closeFormModal()">Cancel</button>
+        <button type="submit" class="btn primary" id="saveBtn">Save User</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  // ============================================================
+  // USERS LOGIC
+  // ============================================================
+  let users = [];
+  let currentUser = null, isSupabase = false, editingId = null;
+
+  const U_KEY = 'mstech_demo_users';
+  const PERMS = [
+    { key:'dashboard', label:'📊 Dashboard' },
+    { key:'sales', label:'🧾 Sales / POS' },
+    { key:'purchases', label:'🛒 Purchases' },
+    { key:'inventory', label:'📦 Inventory' },
+    { key:'customers', label:'👥 Customers' },
+    { key:'suppliers', label:'🏭 Suppliers' },
+    { key:'expenses', label:'💸 Expenses' },
+    { key:'accounts', label:'🏦 Accounts' },
+    { key:'reports', label:'📈 Reports' },
+    { key:'settings', label:'⚙️ Settings' },
+    { key:'users', label:'👤 Users & Staff' },
+    { key:'can_delete', label:'🗑️ Delete kar sakta hai' }
+  ];
+  const ROLE_DEFAULTS = {
+    'Admin': ['dashboard','sales','purchases','inventory','customers','suppliers','expenses','accounts','reports','settings','users','can_delete'],
+    'Manager': ['dashboard','sales','purchases','inventory','customers','suppliers','expenses','accounts','reports'],
+    'Cashier': ['dashboard','sales','customers'],
+    'Stock Keeper': ['dashboard','inventory','purchases','suppliers']
+  };
+
+  function loadDemo(key, fb){ try{ const v=JSON.parse(localStorage.getItem(key)||'null'); if(Array.isArray(v)) return v; }catch(e){} return fb; }
+  function saveDemo(key,v){ try{ localStorage.setItem(key, JSON.stringify(v)); }catch(e){} }
+  function escapeHtml(s){ return String(s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+  async function loadAll(){
+    if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+      const user = await mstechGetUser();
+      if (user) {
+        isSupabase = true; currentUser = user;
+        // Supabase users table agar hai to wahan se, warna demo
+        const { data, error } = await supabaseClient.from('users').select('*').order('created_at',{ascending:false});
+        if(!error && data){ users = data; document.getElementById('modeText').textContent='✅ Connected to Supabase — Real Data'; renderTable(); return; }
+      }
+    }
+    isSupabase = false;
+    document.getElementById('modeText').textContent = '⚠️ Demo Mode — Supabase keys set karne par Real Data aayega';
+    users = loadDemo(U_KEY, [
+      { id:'u1', name:'Shop Owner', username:'admin', phone:'0300-1234567', role:'Admin', pin:'1234', status:'Active', permissions: ROLE_DEFAULTS['Admin'] },
+      { id:'u2', name:'Ali Raza', username:'ali', phone:'0300-7654321', role:'Cashier', pin:'1111', status:'Active', permissions: ROLE_DEFAULTS['Cashier'] }
+    ]);
+    renderTable();
+  }
+
+  function rolePill(role){
+    if(role==='Admin') return '<span class="pill red">👑 Admin</span>';
+    if(role==='Manager') return '<span class="pill blue">🧑‍💼 Manager</span>';
+    if(role==='Cashier') return '<span class="pill green">🧾 Cashier</span>';
+    return '<span class="pill amber">📦 Stock Keeper</span>';
+  }
+
+  function renderTable(){
+    const q = document.getElementById('searchInput').value.trim().toLowerCase();
+    const rf = document.getElementById('roleFilter').value;
+    const sf = document.getElementById('statusFilter').value;
+    let list = [...users];
+    if(q) list = list.filter(u=> String(u.name||'').toLowerCase().includes(q) || String(u.username||'').toLowerCase().includes(q));
+    if(rf) list = list.filter(u=> u.role===rf);
+    if(sf) list = list.filter(u=> u.status===sf);
+
+    document.getElementById('stTotal').textContent = users.length;
+    document.getElementById('stActive').textContent = users.filter(u=> u.status==='Active').length;
+    document.getElementById('stAdmin').textContent = users.filter(u=> u.role==='Admin').length;
+    document.getElementById('stInactive').textContent = users.filter(u=> u.status!=='Active').length;
+
+    const tb = document.getElementById('tbody');
+    document.getElementById('emptyBox').style.display = list.length ? 'none':'block';
+    tb.innerHTML = list.map(u=>{
+      const perms = (u.permissions||[]).slice(0,3).map(p=> PERMS.find(x=>x.key===p)?.label || p).join(', ');
+      const more = (u.permissions||[]).length > 3 ? ' +' + ((u.permissions||[]).length-3) + ' more' : '';
+      const initial = String(u.name||'U').trim().charAt(0).toUpperCase();
+      return '<tr><td><div style="display:flex;gap:10px;align-items:center"><div class="avatar">'+initial+'</div><div><b>'+escapeHtml(u.name)+'</b></div></div></td>' +
+      '<td>@'+escapeHtml(u.username)+'</td><td>'+rolePill(u.role)+'</td><td>'+escapeHtml(u.phone||'—')+'</td>' +
+      '<td style="font-size:12.5px;color:#cbd5e1">'+escapeHtml(perms)+escapeHtml(more)+'</td>' +
+      '<td>'+(u.status==='Active' ? '<span class="pill green">Active</span>' : '<span class="pill grey">Inactive</span>')+'</td>' +
+      '<td style="white-space:nowrap"><button class="btn small" onclick="editUser(\''+u.id+'\')">✏️</button> ' +
+      '<button class="btn small" onclick="toggleStatus(\''+u.id+'\')">'+(u.status==='Active'?'⛔ Block':'✅ Unblock')+'</button> ' +
+      '<button class="btn small danger" onclick="deleteUser(\''+u.id+'\')">🗑️</button></td></tr>';
+    }).join('');
+  }
+
+  function renderPermGrid(selected){
+    const grid = document.getElementById('permGrid');
+    grid.innerHTML = PERMS.map(p=>{
+      const checked = selected.includes(p.key) ? 'checked' : '';
+      return '<label class="perm-item"><input type="checkbox" value="'+p.key+'" '+checked+' /> '+p.label+'</label>';
+    }).join('');
+  }
+  function getSelectedPerms(){
+    return [...document.querySelectorAll('#permGrid input:checked')].map(i=> i.value);
+  }
+  function applyRoleDefaults(){
+    const role = document.getElementById('f_role').value;
+    renderPermGrid(ROLE_DEFAULTS[role] || []);
+  }
+
+  function openAddModal(){
+    editingId = null;
+    document.getElementById('formTitle').textContent = 'New User';
+    document.getElementById('userForm').reset();
+    document.getElementById('f_role').value = 'Cashier';
+    document.getElementById('f_status').value = 'Active';
+    document.getElementById('formError').textContent = '';
+    renderPermGrid(ROLE_DEFAULTS['Cashier']);
+    document.getElementById('formModalBg').classList.add('show');
+  }
+  function closeFormModal(){ document.getElementById('formModalBg').classList.remove('show'); }
+  document.getElementById('formModalBg').addEventListener('click', e=>{ if(e.target.id==='formModalBg') closeFormModal(); });
+
+  function editUser(id){
+    const u = users.find(x=> String(x.id)===String(id)); if(!u) return;
+    editingId = u.id;
+    document.getElementById('formTitle').textContent = 'Edit User — ' + u.name;
+    document.getElementById('f_name').value = u.name||'';
+    document.getElementById('f_username').value = u.username||'';
+    document.getElementById('f_phone').value = u.phone||'';
+    document.getElementById('f_role').value = u.role||'Cashier';
+    document.getElementById('f_pin').value = u.pin||'';
+    document.getElementById('f_status').value = u.status||'Active';
+    renderPermGrid(u.permissions || ROLE_DEFAULTS[u.role] || []);
+    document.getElementById('formModalBg').classList.add('show');
+  }
+
+  document.getElementById('userForm').addEventListener('submit', async function(e){
+    e.preventDefault();
+    const errEl = document.getElementById('formError');
+    const name = document.getElementById('f_name').value.trim();
+    const username = document.getElementById('f_username').value.trim().toLowerCase().replace(/\s+/g,'');
+    const pin = document.getElementById('f_pin').value.trim();
+    if(!name){ errEl.textContent='Name zaroori hai.'; return; }
+    if(!username){ errEl.textContent='Username zaroori hai.'; return; }
+    if(pin.length < 4){ errEl.textContent='PIN kam se kam 4 digits ka hona chahiye.'; return; }
+    // Duplicate username block
+    const dup = users.find(u=> String(u.username).toLowerCase()===username && String(u.id)!==String(editingId));
+    if(dup){ errEl.textContent='Ye username pehle se maujood hai. Doosra username likhein.'; return; }
+
+    const payload = { name, username, phone: document.getElementById('f_phone').value.trim(),
+      role: document.getElementById('f_role').value, pin, status: document.getElementById('f_status').value,
+      permissions: getSelectedPerms() };
+    const btn = document.getElementById('saveBtn'); btn.disabled=true; btn.textContent='Saving…';
+    try{
+      if(isSupabase && currentUser){
+        if(editingId){ const { error } = await supabaseClient.from('users').update(payload).eq('id', editingId); if(error) throw error; }
+        else { const { error } = await supabaseClient.from('users').insert({ owner_id: currentUser.id, ...payload }); if(error) throw error; }
+        await loadAll();
+      } else {
+        if(editingId){ const i=users.findIndex(x=> String(x.id)===String(editingId)); if(i>=0) users[i]={...users[i], ...payload}; }
+        else users.unshift({ id:'u'+Date.now(), ...payload });
+        saveDemo(U_KEY, users); renderTable();
+      }
+      closeFormModal();
+      if(typeof mstechToast==='function') mstechToast('✅ User saved!');
+    } catch(err){ errEl.textContent='Error: '+(err.message||err); }
+    finally{ btn.disabled=false; btn.textContent='Save User'; }
+  });
+
+  async function toggleStatus(id){
+    const u = users.find(x=> String(x.id)===String(id)); if(!u) return;
+    // Last Active Admin ko block nahi karne dena
+    if(u.role==='Admin' && u.status==='Active'){
+      const activeAdmins = users.filter(x=> x.role==='Admin' && x.status==='Active').length;
+      if(activeAdmins<=1){ alert('Last Active Admin ko block nahi kar sakte. Pehle doosra Admin banao.'); return; }
+    }
+    const newStatus = u.status==='Active' ? 'Inactive' : 'Active';
+    if(isSupabase && currentUser){
+      const { error } = await supabaseClient.from('users').update({ status: newStatus }).eq('id', id);
+      if(error){ alert('Error: '+error.message); return; }
+      await loadAll();
+    } else {
+      u.status = newStatus; saveDemo(U_KEY, users); renderTable();
+    }
+    if(typeof mstechToast==='function') mstechToast(newStatus==='Active' ? '✅ User unblocked' : '⛔ User blocked');
+  }
+
+  async function deleteUser(id){
+    const u = users.find(x=> String(x.id)===String(id)); if(!u) return;
+    // Last Admin delete block
+    if(u.role==='Admin'){
+      const admins = users.filter(x=> x.role==='Admin').length;
+      if(admins<=1){ alert('Last Admin ko delete nahi kar sakte. Pehle doosra Admin banao.'); return; }
+    }
+    if(!confirm('Kya "'+u.name+' (@'+u.username+')" ko delete karna hai?')) return;
+    if(isSupabase && currentUser){
+      const { error } = await supabaseClient.from('users').delete().eq('id', id);
+      if(error){ alert('Error: '+error.message); return; }
+      await loadAll();
+    } else {
+      users = users.filter(x=> String(x.id)!==String(id));
+      saveDemo(U_KEY, users); renderTable();
+    }
+    if(typeof mstechToast==='function') mstechToast('🗑️ User deleted');
+  }
+
+  function exportCSV(){
+    if(!users.length){ alert('Export ke liye koi user nahi.'); return; }
+    let csv='Name,Username,Phone,Role,Status,Permissions\n';
+    users.forEach(u=>{
+      csv += [u.name,u.username,u.phone,u.role,u.status,(u.permissions||[]).join(';')].map(v=> '"'+String(v??'').replace(/"/g,'""')+'"').join(',')+'\n';
+    });
+    const blob=new Blob([csv],{type:'text/csv'}); const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob); a.download='mstech-users-'+new Date().toISOString().slice(0,10)+'.csv'; a.click();
+  }
+
+  loadAll();
+</script>
+</body>
+</html>
