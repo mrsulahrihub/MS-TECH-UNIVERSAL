@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<!-- ============================================================
+  MS.TECH Universal ERP
+  File 03: dashboard.html — Main Dashboard
+  Step 04: Dashboard
+  Purpose: Sales, Purchases, Expenses, Profit, Stock,
+  Outstanding aur Charts ka overview.
+  NOTE: Neeche jo numbers hain wo DEMO / PLACEHOLDER hain.
+  Step 05 (Database) me ye Supabase se real data lenge.
+  Koi Supabase key yahan hardcode NA karein.
+============================================================ -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard — MS.TECH Universal ERP</title>
+  <link rel="stylesheet" href="assets/css/style.css" />
+  <!-- Chart.js — FREE CDN, charts ke liye -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    /* Temporary dashboard styles — full design system Step 02 me aayega */
+    *{margin:0;padding:0;box-sizing:border-box;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+    body{background:#0b1220;color:#fff;min-height:100vh}
+    a{color:inherit;text-decoration:none}
+    button{font-family:inherit}
+    /* ---- Layout ---- */
+    .layout{display:flex;min-height:100vh}
+    /* ---- Sidebar ---- */
+    .sidebar{width:260px;flex-shrink:0;background:rgba(255,255,255,.06);border-right:1px solid rgba(255,255,255,.12);padding:20px 14px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh}
+    .brand{font-weight:900;font-size:22px;padding:4px 10px 14px}
+    .brand span{color:#38bdf8}
+    .brand small{display:block;font-size:10px;letter-spacing:2px;color:#94a3b8;margin-top:2px}
+    .nav-label{font-size:11px;letter-spacing:1.5px;color:#64748b;padding:12px 10px 6px;text-transform:uppercase}
+    .nav-item{display:flex;gap:10px;align-items:center;padding:11px 12px;border-radius:11px;color:#cbd5e1;font-size:14px}
+    .nav-item:hover{background:rgba(255,255,255,.08)}
+    .nav-item.active{background:#0284c7;color:#fff;font-weight:600}
+    .nav-item .badge{margin-left:auto;background:#f59e0b;color:#000;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px}
+    .sidebar-footer{margin-top:auto;border-top:1px solid rgba(255,255,255,.12);padding-top:14px}
+    .user-box{display:flex;gap:10px;align-items:center;padding:10px;border-radius:12px;background:rgba(255,255,255,.06)}
+    .avatar{width:38px;height:38px;border-radius:50%;background:#0284c7;display:flex;align-items:center;justify-content:center;font-weight:800}
+    .logout{width:100%;margin-top:10px;padding:11px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#fff;border-radius:11px;cursor:pointer}
+    /* ---- Main ---- */
+    .main{flex:1;padding:22px;min-width:0}
+    .topbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:20px}
+    .topbar h1{font-size:24px}
+    .topbar p{color:#94a3b8;font-size:13px;margin-top:2px}
+    .top-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+    .btn{padding:10px 16px;border-radius:11px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;cursor:pointer;font-size:13.5px}
+    .btn.primary{background:#0284c7;border-color:#0284c7;font-weight:600}
+    .search{padding:10px 13px;border-radius:11px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;outline:none;min-width:200px}
+    .search::placeholder{color:#64748b}
+    /* ---- Stat Cards ---- */
+    .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+    .card{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:18px}
+    .card .label{font-size:13px;color:#94a3b8}
+    .card .value{font-size:27px;font-weight:800;margin-top:8px}
+    .card .sub{font-size:12.5px;margin-top:6px}
+    .up{color:#86efac}.down{color:#fda4af}.warn{color:#fcd34d}
+    /* ---- Grid: Chart + Alerts ---- */
+    .grid2{display:grid;grid-template-columns:1.6fr 1fr;gap:14px;margin-top:14px}
+    .panel{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:18px}
+    .panel h3{font-size:16px}
+    .panel .head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
+    .panel .head select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:9px;padding:7px 10px}
+    .chart-wrap{height:260px}
+    .alert-row{display:flex;justify-content:space-between;gap:10px;padding:11px 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:13.5px}
+    .alert-row:last-child{border:0}
+    .pill{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+    .pill.red{background:rgba(244,63,94,.2);color:#fda4af}.pill.amber{background:rgba(245,158,11,.2);color:#fcd34d}.pill.green{background:rgba(34,197,94,.2);color:#86efac}
+    /* ---- Table ---- */
+    table{width:100%;border-collapse:collapse;font-size:13.5px}
+    th{text-align:left;color:#94a3b8;font-weight:600;padding:10px 8px;border-bottom:1px solid rgba(255,255,255,.12)}
+    td{padding:11px 8px;border-bottom:1px solid rgba(255,255,255,.07)}
+    .toast{position:fixed;bottom:20px;right:20px;background:#fff;color:#0f172a;padding:12px 16px;border-radius:12px;font-size:13.5px;font-weight:600;box-shadow:0 10px 30px rgba(0,0,0,.4);display:none;z-index:99}
+    @media(max-width:1000px){.cards{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}}
+    @media(max-width:760px){
+      .sidebar{position:fixed;left:-280px;z-index:50;transition:.25s;background:#0f172a}
+      .sidebar.open{left:0}
+      .cards{grid-template-columns:1fr}
+      .top-actions{margin-left:0}
+    }
+  </style>
+  <script src="js/shop-context.js"></script>
+</head>
+<body>
+<div class="layout">
+
+  <!-- ================= SIDEBAR ================= -->
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">MS.<span>TECH</span><small>UNIVERSAL ERP</small></div>
+
+    <div class="nav-label">Main Menu</div>
+    <a class="nav-item active" href="dashboard.html">📊 Dashboard</a>
+    <a class="nav-item" href="inventory.html">📦 Inventory</a>
+    <a class="nav-item" href="purchases.html">🛒 Purchases</a>
+    <a class="nav-item" href="sales.html">🧾 Sales / POS</a>
+    <a class="nav-item" href="customers.html">👥 Customers</a>
+    <a class="nav-item" href="suppliers.html">🏭 Suppliers</a>
+
+    <div class="nav-label">Accounts</div>
+    <a class="nav-item" href="expenses.html">💸 Expenses</a>
+    <a class="nav-item" href="accounts.html">🏦 Accounts</a>
+    <a class="nav-item" href="reports.html">📈 Reports</a>
+
+    <div class="nav-label">System</div>
+    <a class="nav-item" href="settings.html">⚙️ Settings</a>
+    <a class="nav-item" href="#" onclick="alert('Industry modules Step 12 me aayenge');return false;">🏪 Industry Modules <span class="badge">Soon</span></a>
+
+    <div class="sidebar-footer">
+      <div class="user-box">
+        <div class="avatar" id="avatarLetter">M</div>
+        <div style="min-width:0">
+          <div id="userEmail" style="font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">demo@mstech.com</div>
+          <div style="font-size:12px;color:#94a3b8">Business Owner</div>
+        </div>
+      </div>
+      <button class="logout" id="logoutBtn">🚪 Logout</button>
+    </div>
+  </aside>
+
+  <!-- ================= MAIN ================= -->
+  <main class="main">
+    <div class="topbar">
+      <button class="btn" id="menuBtn" style="display:none" onclick="document.getElementById('sidebar').classList.toggle('open')">☰ Menu</button>
+      <div>
+        <h1>Dashboard Overview</h1>
+        <p id="todayText">Smart Technology. Smarter Business.</p>
+      </div>
+      <div class="top-actions">
+        <input class="search" id="globalSearch" placeholder="🔍 Search products, customers…" />
+        <button class="btn" onclick="showToast('Reports module Step 11 me aayega')">⬇ Export</button>
+        <button class="btn primary" onclick="window.location.href='sales.html'">+ New Sale</button>
+      </div>
+    </div>
+
+    <!-- DEMO NOTE: Ye numbers placeholder hain -->
+    <div style="background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.35);color:#fde68a;padding:11px 14px;border-radius:12px;font-size:13px;margin-bottom:14px">
+      ⚠️ <b>Demo Data:</b> Neeche ke numbers abhi demo hain. Step 05 (Supabase Database) me ye real data se replace honge.
+    </div>
+
+    <!-- ===== STAT CARDS ===== -->
+    <section class="cards">
+      <div class="card"><div class="label">💰 Total Sales (Today)</div><div class="value" id="statSales">Rs 0</div><div class="sub up" id="statSalesSub">▲ 0% vs yesterday</div></div>
+      <div class="card"><div class="label">🛒 Total Purchases</div><div class="value" id="statPurchases">Rs 0</div><div class="sub">This month</div></div>
+      <div class="card"><div class="label">💸 Total Expenses</div><div class="value" id="statExpenses">Rs 0</div><div class="sub down">This month</div></div>
+      <div class="card"><div class="label">📈 Net Profit</div><div class="value" id="statProfit">Rs 0</div><div class="sub up" id="statProfitSub">Gross Profit: Rs 0</div></div>
+      <div class="card"><div class="label">📦 Inventory Value</div><div class="value" id="statInventory">Rs 0</div><div class="sub" id="statInventorySub">0 products in stock</div></div>
+      <div class="card"><div class="label">⚠️ Low Stock Alerts</div><div class="value warn" id="statLowStock">0</div><div class="sub warn">Needs reorder</div></div>
+      <div class="card"><div class="label">👥 Customer Outstanding</div><div class="value" id="statCustOut">Rs 0</div><div class="sub">Receivable</div></div>
+      <div class="card"><div class="label">🏭 Supplier Outstanding</div><div class="value" id="statSupOut">Rs 0</div><div class="sub">Payable</div></div>
+    </section>
+
+    <!-- ===== CHART + ALERTS ===== -->
+    <section class="grid2">
+      <div class="panel">
+        <div class="head">
+          <h3>Sales &amp; Profit — Last 7 Days</h3>
+          <select id="chartRange" onchange="updateChart(this.value)">
+            <option value="7">Last 7 Days</option>
+            <option value="30">Last 30 Days</option>
+          </select>
+        </div>
+        <div class="chart-wrap"><canvas id="salesChart"></canvas></div>
+      </div>
+
+      <div class="panel">
+        <div class="head"><h3>⚠️ Low Stock Alerts</h3><a href="inventory.html" style="color:#7dd3fc;font-size:13px">View all →</a></div>
+        <div id="lowStockList"></div>
+      </div>
+    </section>
+
+    <!-- ===== RECENT SALES ===== -->
+    <section class="panel" style="margin-top:14px">
+      <div class="head"><h3>🧾 Recent Sales</h3><a href="sales.html" style="color:#7dd3fc;font-size:13px">Open POS →</a></div>
+      <div style="overflow-x:auto">
+        <table>
+          <thead><tr><th>Invoice</th><th>Customer</th><th>Items</th><th>Payment</th><th>Total</th><th>Status</th></tr></thead>
+          <tbody id="recentSalesBody"></tbody>
+        </table>
+        <p id="emptySales" style="padding:14px;color:#94a3b8;font-size:13.5px;display:none">No sales yet. POS se pehli sale add karein.</p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  // ============================================================
+  // DASHBOARD LOGIC
+  // Step 05 me: loadDashboard() Supabase se data lega.
+  // Abhi: DEMO data sirf UI dikhane ke liye hai.
+  // ============================================================
+
+  // 1. Login check — agar login nahi to login page
+  try {
+    if (localStorage.getItem('mstech_logged_in') !== '1') {
+      window.location.href = 'login.html';
+    }
+    var email = localStorage.getItem('mstech_user_email') || 'demo@mstech.com';
+    document.getElementById('userEmail').textContent = email;
+    document.getElementById('avatarLetter').textContent = email.charAt(0).toUpperCase();
+  } catch (e) {}
+
+  // 2. Aaj ki date
+  document.getElementById('todayText').textContent =
+    'Today: ' + new Date().toLocaleDateString('en-PK', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
+
+  // 3. DEMO DATA — Step 05 me delete / replace hoga
+  var demo = {
+    sales: 48500, purchases: 312000, expenses: 18400,
+    grossProfit: 14200, netProfit: 11800,
+    inventoryValue: 845000, inventoryCount: 128,
+    lowStock: 5, custOut: 67500, supOut: 42900,
+    lowStockItems: [
+      { name: 'iPhone Charging Cable', stock: 2, min: 10 },
+      { name: 'Samsung Galaxy Cover', stock: 3, min: 10 },
+      { name: 'Earbuds Pro', stock: 1, min: 5 },
+      { name: 'Screen Protector', stock: 4, min: 15 },
+      { name: 'Power Bank 10000mAh', stock: 2, min: 8 }
+    ],
+    recentSales: [
+      { inv: 'INV-1001', customer: 'Walk-in Customer', items: 3, pay: 'Cash', total: 12500, status: 'Paid' },
+      { inv: 'INV-1002', customer: 'Ahmed Khan', items: 1, pay: 'Credit', total: 8500, status: 'Partial' },
+      { inv: 'INV-1003', customer: 'Sara Malik', items: 2, pay: 'Bank', total: 27300, status: 'Paid' }
+    ]
+  };
+
+  // 4. Numbers ko Rs format me dikhana
+  function rs(n) { return 'Rs ' + Number(n).toLocaleString('en-PK'); }
+  document.getElementById('statSales').textContent = rs(demo.sales);
+  document.getElementById('statPurchases').textContent = rs(demo.purchases);
+  document.getElementById('statExpenses').textContent = rs(demo.expenses);
+  document.getElementById('statProfit').textContent = rs(demo.netProfit);
+  document.getElementById('statProfitSub').textContent = 'Gross Profit: ' + rs(demo.grossProfit);
+  document.getElementById('statInventory').textContent = rs(demo.inventoryValue);
+  document.getElementById('statInventorySub').textContent = demo.inventoryCount + ' products in stock';
+  document.getElementById('statLowStock').textContent = demo.lowStock;
+  document.getElementById('statCustOut').textContent = rs(demo.custOut);
+  document.getElementById('statSupOut').textContent = rs(demo.supOut);
+
+  // 5. Low stock list render
+  document.getElementById('lowStockList').innerHTML = demo.lowStockItems.map(function (it) {
+    return '<div class="alert-row"><span>' + it.name + '</span><span><span class="pill red">Stock: ' + it.stock + '</span> <span style="color:#94a3b8;font-size:12px">Min: ' + it.min + '</span></span></div>';
+  }).join('');
+
+  // 6. Recent sales table render
+  document.getElementById('recentSalesBody').innerHTML = demo.recentSales.map(function (s) {
+    var pill = s.status === 'Paid' ? 'green' : 'amber';
+    return '<tr><td><b>' + s.inv + '</b></td><td>' + s.customer + '</td><td>' + s.items + '</td><td>' + s.pay + '</td><td><b>' + rs(s.total) + '</b></td><td><span class="pill ' + pill + '">' + s.status + '</span></td></tr>';
+  }).join('');
+
+  // 7. Chart — Sales vs Profit
+  var chart = null;
+  function chartData(days) {
+    if (days === '30') {
+      return { labels: ['Week 1','Week 2','Week 3','Week 4'], sales: [180000, 220000, 195000, 245000], profit: [42000, 51000, 44000, 58000] };
+    }
+    return { labels: ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'], sales: [32000, 41000, 28000, 48500, 52000, 61000, 39000], profit: [8000, 10500, 6200, 11800, 13400, 15200, 9100] };
+  }
+  function drawChart(days) {
+    var d = chartData(days);
+    var ctx = document.getElementById('salesChart').getContext('2d');
+    if (chart) chart.destroy();
+    chart = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: d.labels,
+        datasets: [
+          { label: 'Sales', data: d.sales, backgroundColor: 'rgba(56,189,248,.7)', borderRadius: 8 },
+          { label: 'Profit', data: d.profit, backgroundColor: 'rgba(34,197,94,.7)', borderRadius: 8 }
+        ]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: '#cbd5e1' } } }, scales: { x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,.06)' } }, y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,.06)' } } } }
+    });
+  }
+  function updateChart(v) { drawChart(v); }
+  drawChart('7');
+
+  // 8. Toast helper
+  function showToast(text) {
+    var t = document.getElementById('toast');
+    t.textContent = text;
+    t.style.display = 'block';
+    setTimeout(function () { t.style.display = 'none'; }, 3000);
+  }
+
+  // 9. Global search — abhi ke liye info
+  document.getElementById('globalSearch').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') showToast('Search Inventory module (Step 06) me full kaam karegi.');
+  });
+
+  // 10. Logout
+  document.getElementById('logoutBtn').addEventListener('click', function () {
+    if (!confirm('Are you sure you want to logout?')) return;
+    try { localStorage.removeItem('mstech_logged_in'); } catch (e) {}
+    window.location.href = 'login.html';
+  });
+
+  // 11. Mobile menu button show/hide
+  function checkMobile() {
+    document.getElementById('menuBtn').style.display = window.innerWidth <= 760 ? 'inline-block' : 'none';
+  }
+  window.addEventListener('resize', checkMobile);
+  checkMobile();
+</script>
+</body>
+</html>
