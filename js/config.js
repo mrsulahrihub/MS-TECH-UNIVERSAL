@@ -1,6 +1,7 @@
+
 /* ============================================================
   MS.TECH Universal ERP
-  File 04b: js/config.js — Supabase Connection Config
+  File 04b: js/config.js  [MS-TECH-CONFIG-v2 — Dec 2026] — Supabase Connection Config
   Step 05: Database Setup
 
   KAISE SETUP KARNA HAI:
@@ -85,3 +86,4 @@ function mstechToast(text) {
   t.style.display = "block";
   setTimeout(() => { t.style.display = "none"; }, 3000);
 }
+
