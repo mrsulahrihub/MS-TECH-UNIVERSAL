@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Supabase Test — MS.TECH Universal ERP</title>
+<style>
+  *{box-sizing:border-box;font-family:Segoe UI,Arial,sans-serif}
+  body{margin:0;background:#0f172a;color:#e2e8f0;padding:20px}
+  .wrap{max-width:760px;margin:0 auto}
+  h1{font-size:22px;margin:0 0 4px}
+  p.sub{color:#94a3b8;font-size:13px;margin:0 0 18px}
+  .card{background:#1e293b;border:1px solid #334155;border-radius:14px;padding:16px;margin-bottom:12px}
+  .card h2{font-size:15px;margin:0 0 8px}
+  .ok{color:#4ade80;font-weight:700}
+  .bad{color:#f87171;font-weight:700}
+  .warn{color:#fbbf24;font-weight:700}
+  .line{font-size:13.5px;line-height:1.7;word-break:break-word}
+  code{background:#0f172a;padding:2px 6px;border-radius:6px;font-size:12.5px}
+  button{background:#6366f1;color:#fff;border:0;padding:11px 20px;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;width:100%}
+  button:hover{background:#4f46e5}
+  a{color:#a5b4fc}
+  .links{margin-top:14px;display:flex;gap:8px;flex-wrap:wrap}
+  .links a{background:#1e293b;border:1px solid #334155;padding:9px 14px;border-radius:10px;text-decoration:none;font-size:13px;font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🔌 Supabase Connection Test</h1>
+  <p class="sub">MS.TECH Universal ERP — Ye page sirf check karne ke liye hai. Is se pata chalega: Keys live hain? Login hua hai? Patch laga hai?</p>
+  <div class="card"><h2>1️⃣ Config.js File</h2><div class="line" id="t1">Checking...</div></div>
+  <div class="card"><h2>2️⃣ Supabase Client</h2><div class="line" id="t2">Checking...</div></div>
+  <div class="card"><h2>3️⃣ Login Status</h2><div class="line" id="t3">Checking...</div></div>
+  <div class="card"><h2>4️⃣ Products Table + Patch Check</h2><div class="line" id="t4">Checking...</div></div>
+  <button onclick="runTest()">🔄 Dobara Test Karo</button>
+  <div class="links">
+    <a href="login.html">→ Login Page</a>
+    <a href="dashboard.html">→ Dashboard</a>
+    <a href="inventory.html">→ Inventory</a>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <h2>Result ka matlab</h2>
+    <div class="line">
+      ✅ Sab green = sab kuch theek hai, Inventory me Real Data aayega.<br>
+      ❌ Patch wali line red = Supabase → SQL Editor me <code>supabase-patch-inventory.sql</code> run karo.<br>
+      ❌ Login wali line red = pehle <code>login.html</code> se login karo, phir ye page kholo.<br>
+      ❌ Client wali line red = GitHub par <code>js/config.js</code> purani hai, nayi wali push karo.
+    </div>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/config.js"></script>
+<script>
+async function runTest(){
+  var t1 = document.getElementById('t1');
+  if (typeof SUPABASE_URL === 'undefined') {
+    t1.innerHTML = '<span class="bad">❌ config.js load nahi hui.</span><br>Check karo: <code>js/config.js</code> file GitHub par hai?';
+  } else if (String(SUPABASE_URL).includes('YOUR-PROJECT')) {
+    t1.innerHTML = '<span class="bad">❌ Keys abhi placeholder hain.</span><br>Asli keys wali config.js GitHub par push karo.';
+  } else {
+    t1.innerHTML = '<span class="ok">✅ Config loaded.</span><br>URL: <code>' + SUPABASE_URL + '</code>';
+  }
+  var t2 = document.getElementById('t2');
+  if (typeof window.supabaseClient === 'undefined' || !window.supabaseClient) {
+    t2.innerHTML = '<span class="bad">❌ supabaseClient bana hi nahi.</span><br>Ya to keys placeholder hain, ya supabase-js CDN load nahi hua.';
+  } else {
+    t2.innerHTML = '<span class="ok">✅ Supabase Client ban gaya.</span><br>Matlab keys sahi hain aur CDN chal raha hai.';
+  }
+  var t3 = document.getElementById('t3');
+  var user = null;
+  try { user = await window.mstechGetUser(); } catch(e) {}
+  if (!user) {
+    t3.innerHTML = '<span class="warn">⚠️ Login nahi hua.</span><br><a href="login.html">Login page</a> se login karo, phir is page par wapas aao.';
+  } else {
+    t3.innerHTML = '<span class="ok">✅ Logged in.</span><br>User: <code>' + (user.email || user.id) + '</code>';
+  }
+  var t4 = document.getElementById('t4');
+  if (!window.supabaseClient) { t4.innerHTML = '<span class="bad">❌ Client nahi bana, is liye table test nahi ho saka.</span>'; return; }
+  if (!user) { t4.innerHTML = '<span class="warn">⚠️ Pehle login karo.</span><br>Login ke baghair RLS policy table ka data nahi dikhane degi.'; return; }
+  try {
+    var res = await window.supabaseClient.from('products').select('id,name,category,purchase,sale,qty,supplier,location').eq('owner_id', user.id).limit(5);
+    if (res.error) throw res.error;
+    var n = (res.data || []).length;
+    t4.innerHTML = '<span class="ok">✅ Products table + Patch — DONO THEEK HAIN.</span><br>Supabase me aapke <b>' + n + '</b> products mile (pehle 5 check kiye). Inventory ab Real Data dikhayega.';
+    if (n > 0) t4.innerHTML += '<br>Pehla product: <code>' + (res.data[0].name || '-') + '</code>';
+  } catch (err) {
+    var msg = (err && err.message) || String(err);
+    if (msg.indexOf('category') !== -1 || msg.indexOf('column') !== -1 || msg.indexOf('purchase') !== -1) {
+      t4.innerHTML = '<span class="bad">❌ PATCH ABHI NAHI LAGA.</span><br>Error: <code>' + msg + '</code><br><br>Supabase → <b>SQL Editor → New Query</b> → <code>supabase-patch-inventory.sql</code> paste karo → <b>Run</b> dabao.';
+    } else if (msg.indexOf('row-level') !== -1 || msg.indexOf('policy') !== -1 || msg.indexOf('permission') !== -1) {
+      t4.innerHTML = '<span class="bad">❌ RLS / Permission error.</span><br>Error: <code>' + msg + '</code>';
+    } else if (msg.indexOf('does not exist') !== -1 || msg.indexOf('relation') !== -1) {
+      t4.innerHTML = '<span class="bad">❌ products table nahi mili.</span><br>Error: <code>' + msg + '</code><br><br>Supabase → SQL Editor me pehle <code>supabase.sql</code> run karo, phir patch run karo.';
+    } else {
+      t4.innerHTML = '<span class="bad">❌ Error:</span><br><code>' + msg + '</code>';
+    }
+  }
+}
+runTest();
+</script>
+</body>
+</html>
