@@ -17,6 +17,9 @@
   <link rel="stylesheet" href="assets/css/style.css" />
   <!-- Chart.js — FREE CDN, charts ke liye -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script src="js/shop-context.js"></script>
   <style>
     /* Temporary dashboard styles — full design system Step 02 me aayega */
     *{margin:0;padding:0;box-sizing:border-box;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
@@ -125,6 +128,7 @@
       <div>
         <h1>Dashboard Overview</h1>
         <p id="todayText">Smart Technology. Smarter Business.</p>
+          <p id="supabaseMode" style="font-size:13px;margin-top:4px;color:#94a3b8">Connecting to Supabase…</p>
       </div>
       <div class="top-actions">
         <input class="search" id="globalSearch" placeholder="🔍 Search products, customers…" />
@@ -185,124 +189,8 @@
 
 <div class="toast" id="toast"></div>
 
-<script>
-  // ============================================================
-  // DASHBOARD LOGIC
-  // Step 05 me: loadDashboard() Supabase se data lega.
-  // Abhi: DEMO data sirf UI dikhane ke liye hai.
-  // ============================================================
+<!-- Dashboard ka poora Java alag file me hai -->
+<script src="js/dashboard.js"></script>
 
-  // 1. Login check — agar login nahi to login page
-  try {
-    if (localStorage.getItem('mstech_logged_in') !== '1') {
-      window.location.href = 'login.html';
-    }
-    var email = localStorage.getItem('mstech_user_email') || 'demo@mstech.com';
-    document.getElementById('userEmail').textContent = email;
-    document.getElementById('avatarLetter').textContent = email.charAt(0).toUpperCase();
-  } catch (e) {}
-
-  // 2. Aaj ki date
-  document.getElementById('todayText').textContent =
-    'Today: ' + new Date().toLocaleDateString('en-PK', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
-
-  // 3. DEMO DATA — Step 05 me delete / replace hoga
-  var demo = {
-    sales: 48500, purchases: 312000, expenses: 18400,
-    grossProfit: 14200, netProfit: 11800,
-    inventoryValue: 845000, inventoryCount: 128,
-    lowStock: 5, custOut: 67500, supOut: 42900,
-    lowStockItems: [
-      { name: 'iPhone Charging Cable', stock: 2, min: 10 },
-      { name: 'Samsung Galaxy Cover', stock: 3, min: 10 },
-      { name: 'Earbuds Pro', stock: 1, min: 5 },
-      { name: 'Screen Protector', stock: 4, min: 15 },
-      { name: 'Power Bank 10000mAh', stock: 2, min: 8 }
-    ],
-    recentSales: [
-      { inv: 'INV-1001', customer: 'Walk-in Customer', items: 3, pay: 'Cash', total: 12500, status: 'Paid' },
-      { inv: 'INV-1002', customer: 'Ahmed Khan', items: 1, pay: 'Credit', total: 8500, status: 'Partial' },
-      { inv: 'INV-1003', customer: 'Sara Malik', items: 2, pay: 'Bank', total: 27300, status: 'Paid' }
-    ]
-  };
-
-  // 4. Numbers ko Rs format me dikhana
-  function rs(n) { return 'Rs ' + Number(n).toLocaleString('en-PK'); }
-  document.getElementById('statSales').textContent = rs(demo.sales);
-  document.getElementById('statPurchases').textContent = rs(demo.purchases);
-  document.getElementById('statExpenses').textContent = rs(demo.expenses);
-  document.getElementById('statProfit').textContent = rs(demo.netProfit);
-  document.getElementById('statProfitSub').textContent = 'Gross Profit: ' + rs(demo.grossProfit);
-  document.getElementById('statInventory').textContent = rs(demo.inventoryValue);
-  document.getElementById('statInventorySub').textContent = demo.inventoryCount + ' products in stock';
-  document.getElementById('statLowStock').textContent = demo.lowStock;
-  document.getElementById('statCustOut').textContent = rs(demo.custOut);
-  document.getElementById('statSupOut').textContent = rs(demo.supOut);
-
-  // 5. Low stock list render
-  document.getElementById('lowStockList').innerHTML = demo.lowStockItems.map(function (it) {
-    return '<div class="alert-row"><span>' + it.name + '</span><span><span class="pill red">Stock: ' + it.stock + '</span> <span style="color:#94a3b8;font-size:12px">Min: ' + it.min + '</span></span></div>';
-  }).join('');
-
-  // 6. Recent sales table render
-  document.getElementById('recentSalesBody').innerHTML = demo.recentSales.map(function (s) {
-    var pill = s.status === 'Paid' ? 'green' : 'amber';
-    return '<tr><td><b>' + s.inv + '</b></td><td>' + s.customer + '</td><td>' + s.items + '</td><td>' + s.pay + '</td><td><b>' + rs(s.total) + '</b></td><td><span class="pill ' + pill + '">' + s.status + '</span></td></tr>';
-  }).join('');
-
-  // 7. Chart — Sales vs Profit
-  var chart = null;
-  function chartData(days) {
-    if (days === '30') {
-      return { labels: ['Week 1','Week 2','Week 3','Week 4'], sales: [180000, 220000, 195000, 245000], profit: [42000, 51000, 44000, 58000] };
-    }
-    return { labels: ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'], sales: [32000, 41000, 28000, 48500, 52000, 61000, 39000], profit: [8000, 10500, 6200, 11800, 13400, 15200, 9100] };
-  }
-  function drawChart(days) {
-    var d = chartData(days);
-    var ctx = document.getElementById('salesChart').getContext('2d');
-    if (chart) chart.destroy();
-    chart = new Chart(ctx, {
-      type: 'bar',
-      data: {
-        labels: d.labels,
-        datasets: [
-          { label: 'Sales', data: d.sales, backgroundColor: 'rgba(56,189,248,.7)', borderRadius: 8 },
-          { label: 'Profit', data: d.profit, backgroundColor: 'rgba(34,197,94,.7)', borderRadius: 8 }
-        ]
-      },
-      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: '#cbd5e1' } } }, scales: { x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,.06)' } }, y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,.06)' } } } }
-    });
-  }
-  function updateChart(v) { drawChart(v); }
-  drawChart('7');
-
-  // 8. Toast helper
-  function showToast(text) {
-    var t = document.getElementById('toast');
-    t.textContent = text;
-    t.style.display = 'block';
-    setTimeout(function () { t.style.display = 'none'; }, 3000);
-  }
-
-  // 9. Global search — abhi ke liye info
-  document.getElementById('globalSearch').addEventListener('keydown', function (e) {
-    if (e.key === 'Enter') showToast('Search Inventory module (Step 06) me full kaam karegi.');
-  });
-
-  // 10. Logout
-  document.getElementById('logoutBtn').addEventListener('click', function () {
-    if (!confirm('Are you sure you want to logout?')) return;
-    try { localStorage.removeItem('mstech_logged_in'); } catch (e) {}
-    window.location.href = 'login.html';
-  });
-
-  // 11. Mobile menu button show/hide
-  function checkMobile() {
-    document.getElementById('menuBtn').style.display = window.innerWidth <= 760 ? 'inline-block' : 'none';
-  }
-  window.addEventListener('resize', checkMobile);
-  checkMobile();
-</script>
 </body>
 </html>
