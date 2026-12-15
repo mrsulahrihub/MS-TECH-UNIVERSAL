@@ -61,12 +61,22 @@
       try { user = await window.mstechGetUser(); } catch (e) {}
       if (user) {
         isSupabase = true;
-        var res = await window.supabaseClient.from('products').select('*').order('created_at', { ascending: false });
-        if (!res.error && res.data) state.products = res.data;
-        else { toast('Supabase products error: ' + (res.error && res.error.message)); state.products = loadDemo(LS_KEY, seedDemo()); }
+        var res = await window.supabaseClient.from('products').select('*').eq('owner_id', user.id).order('created_at', { ascending: false });
+        if (!res.error && res.data) { state.products = res.data; }
+        else {
+          // Supabase connected hai lekin query fail hui (table/column/RLS) —
+          // Demo data dikhane ki bajaye ASLI error dikhao taake fix ho sake
+          toast('Supabase products error: ' + (res.error && res.error.message));
+          state.products = [];
+          $('modeText').textContent = 'Supabase Error: ' + (res.error && res.error.message) + ' — SQL Patch (neeche) run karo';
+          fillCategoryFilters(); renderTable(); return;
+        }
       }
     }
-    if (!isSupabase) { state.products = loadDemo(LS_KEY, seedDemo()); saveDemo(LS_KEY, state.products); }
+    if (!isSupabase) {
+      if (window.supabaseClient) { window.location.href = 'login.html'; return; }
+      state.products = loadDemo(LS_KEY, seedDemo()); saveDemo(LS_KEY, state.products);
+    }
     $('modeText').textContent = isSupabase ? 'Connected to Supabase — Real Data' : 'Demo Mode — Supabase keys set karne par Real Data aayega';
     fillCategoryFilters();
     renderTable();
