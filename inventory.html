@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>[V6] Inventory — MS.TECH Universal ERP</title>
+<title>[V7] Inventory — MS.TECH Universal ERP</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
@@ -437,8 +437,7 @@ window.mstechInvHelp=function(){
       if (window.supabaseClient) {
         var user = await window.mstechGetUser();
         if (user) {
-          if (state.editingId) { var up = await window.supabaseClient.from('products').update(p).eq('id', state.editingId); if (up.error) throw up.error; }
-          else { var ins = await window.supabaseClient.from('products').insert(Object.assign({ shop_id: user.id }, p)); if (ins.error) throw ins.error; }
+          await window.mstechSaveProduct(state.editingId ? p : Object.assign({ shop_id: user.id }, p), state.editingId);
           await loadAll();
         } else throw new Error('Shop login nahi mila — login.html se shop login karo');
       } else {
@@ -599,6 +598,20 @@ window.mstechInvHelp=function(){
   });
 })();
 
+
+window.mstechSaveProduct=async function(payload,editingId){
+  var data=Object.assign({},payload);
+  if(!data.expiry)data.expiry=null;
+  for(var attempt=0;attempt<15;attempt++){
+    var res=editingId?await window.supabaseClient.from('products').update(data).eq('id',editingId):await window.supabaseClient.from('products').insert(data);
+    if(!res.error)return res;
+    var m=String(res.error.message||'').match(/'([a-z_]+)' column/);
+    if(m&&m[1] in data){delete data[m[1]];continue}
+    throw res.error;
+  }
+  throw new Error('Save nahi ho saka');
+};
+
 /* ===== Category Format: Supabase shop type ke mutabiq ===== */
 window.MSTECH_FORMATS={
  'Mobile Shop':{icon:'📱',prefix:'MOB',example:'e.g. iPhone 13 (128GB)',categories:['Smartphones','Accessories','Chargers','Cables','Cover / Case','Handsfree','Power Bank','SIM / Card','Repair Parts','General'],units:['Pcs','Box','Pack'],show:['imei','size','color'],labels:{imei:'IMEI / Serial No',size:'Storage / Size',color:'Color'},special:'IMEI / Serial No • Warranty (Months)'},
@@ -623,9 +636,11 @@ window.mstechApplyFormat=function(){
   if($id('f_sku'))$id('f_sku').placeholder='e.g. '+f.prefix+'-1001';
   ['imei','expiry','batch','size','color'].forEach(function(k){
     var input=$id('f_'+k);if(!input)return;
-    var wrap=input.closest('div');var show=f.show.indexOf(k)>-1;
-    if(wrap)wrap.style.display=show?'':'none';
-    if(show&&f.labels[k]){var lab=wrap?wrap.querySelector('label'):null;if(lab)lab.textContent=f.labels[k];input.placeholder=f.labels[k].replace(' *','')}
+    var wrap=input.parentElement;var show=f.show.indexOf(k)>-1;
+    var safeWrap=wrap&&wrap.querySelectorAll('input,select,textarea').length===1;
+    if(safeWrap)wrap.style.display=show?'':'none';
+    else{input.style.display=show?'':'none';var lb=input.previousElementSibling;if(lb&&lb.tagName==='LABEL')lb.style.display=show?'':'none'}
+    if(show&&f.labels[k]){var lab=safeWrap?wrap.querySelector('label'):(input.previousElementSibling&&input.previousElementSibling.tagName==='LABEL'?input.previousElementSibling:null);if(lab)lab.textContent=f.labels[k];input.placeholder=f.labels[k].replace(' *','')}
   });
   document.querySelectorAll('*').forEach(function(el){
     if(el.children.length===0&&/Special Fields —/.test(el.textContent))el.textContent='Special Fields — '+f.special;
