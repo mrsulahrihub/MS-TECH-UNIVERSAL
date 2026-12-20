@@ -38,7 +38,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SuperAdmin — MS.TECH Universal ERP</title>
   <link rel="stylesheet" href="assets/css/style.css" />
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
   <script src="js/config.js"></script>
   <script src="js/shop-context.js"></script>
 
@@ -287,6 +287,30 @@
 
   function loadShops(){ try{ const v=JSON.parse(localStorage.getItem(SHOPS_KEY)||'null'); if(Array.isArray(v)) return v; }catch(e){} return []; }
   function saveShops(){ try{ localStorage.setItem(SHOPS_KEY, JSON.stringify(shops)); }catch(e){} }
+  // ===== SUPABASE SYNC: shop Supabase me save/load =====
+  async function sbUser(){ try{ if(!window.supabaseClient) return null; const r=await window.supabaseClient.auth.getUser(); return r.data&&r.data.user; }catch(e){ return null; } }
+  async function loadShopsFromSupabase(){
+    const user=await sbUser();
+    if(!user){ if(typeof mstechToast==='function') mstechToast('⚠️ Pehle normal Login karo, phir shop Supabase me save hogi'); return; }
+    try{ localStorage.setItem('mstech_user_id',user.id); }catch(e){}
+    const res=await window.supabaseClient.from('shops').select('*').eq('owner_id',user.id).order('created_at',{ascending:false});
+    if(res.error){ alert('Supabase shops error: '+res.error.message+'\n\nPehle SQL Editor me database/supabase-shops.sql run karo.'); return; }
+    shops=(res.data||[]).map(function(s){ return {id:s.id, supabase_id:s.id, shop_id:s.shop_code, shop_name:s.shop_name, owner:s.owner, phone:s.phone, city:s.city, address:s.address, business_type:s.business_type, status:s.status, created_at:s.created_at}; });
+    saveShops(); renderShops();
+  }
+  async function saveShopToSupabase(shop){
+    const user=await sbUser();
+    if(!user) throw new Error('Pehle normal Login karo (login.html), phir SuperAdmin se shop banao. Baghair login shop Supabase me save nahi hogi.');
+    const row={owner_id:user.id, shop_code:shop.shop_id, shop_name:shop.shop_name, owner:shop.owner, phone:shop.phone, city:shop.city||'', address:shop.address||'', business_type:shop.business_type, status:shop.status||'Active'};
+    const isUuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(shop.supabase_id||shop.id||'');
+    let res;
+    if(isUuid){ res=await window.supabaseClient.from('shops').update(row).eq('id',shop.supabase_id||shop.id).select().single(); }
+    else { res=await window.supabaseClient.from('shops').insert(row).select().single(); }
+    if(res.error) throw res.error;
+    shop.id=res.data.id; shop.supabase_id=res.data.id; shop.shop_id=res.data.shop_code;
+    return shop;
+  }
+
   function getActiveShop(){ try{ return JSON.parse(localStorage.getItem(ACTIVE_KEY)||'null'); }catch(e){ return null; } }
   function setActiveShop(shop){ try{ localStorage.setItem(ACTIVE_KEY, JSON.stringify(shop)); }catch(e){} }
   function escapeHtml(s){ return String(s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -440,7 +464,7 @@
     document.getElementById('shopModalBg').classList.add('show');
   }
 
-  document.getElementById('shopForm').addEventListener('submit', function(e){
+  document.getElementById('shopForm').addEventListener('submit', async function(e){
     e.preventDefault();
     const errEl = document.getElementById('formError');
     const name = document.getElementById('f_shop_name').value.trim();
@@ -459,6 +483,7 @@
     if(editingId){
       const i = shops.findIndex(x=> String(x.id)===String(editingId));
       if(i>=0) shops[i] = { ...shops[i], ...payload }; // ID same rahegi
+      try{ await saveShopToSupabase(shops[i]); }catch(err){ alert('❌ Shop Supabase me save nahi hui: '+err.message); return; }
       saveShops(); closeShopModal(); renderShops();
       // Agar yehi active shop thi to active bhi update
       const active = getActiveShop();
@@ -468,6 +493,7 @@
       // ===== ID GENERATE =====
       const shop_id = generateShopId(selectedType);
       const newShop = { id:'shop_'+Date.now(), shop_id, ...payload };
+      try{ await saveShopToSupabase(newShop); }catch(err){ alert('❌ Shop Supabase me save nahi hui: '+err.message); return; }
       shops.unshift(newShop);
       saveShops(); closeShopModal(); renderShops();
       if(typeof mstechToast==='function') mstechToast('✅ Shop created! ID: '+shop_id);
@@ -477,9 +503,10 @@
     }
   });
 
-  function deleteShop(id){
+  async function deleteShop(id){
     const s = shops.find(x=> String(x.id)===String(id)); if(!s) return;
     if(!confirm('Kya "'+s.shop_name+' ('+s.shop_id+')" ko delete karna hai?')) return;
+    try{ if(window.supabaseClient && /^[0-9a-f-]{36}$/i.test(id)) await window.supabaseClient.from('shops').delete().eq('id',id); }catch(e){}
     shops = shops.filter(x=> String(x.id)!==String(id));
     saveShops();
     const active = getActiveShop();
@@ -555,16 +582,10 @@
 
   // ===== INIT =====
   shops = loadShops();
-  // Pehli dafa demo shops (sirf dikhane ke liye — delete kar sakte ho)
-  if(!shops.length){
-    shops = [
-      { id:'shop_demo1', shop_id:'MOB-2026-001', shop_name:'BM Mobile Zone', owner:'Muhammad Bilal', phone:'0300-1234567', city:'Lahore', address:'Hall Road, Lahore', business_type:'Mobile Shop', status:'Active', created_at:new Date().toISOString() },
-      { id:'shop_demo2', shop_id:'PHR-2026-001', shop_name:'Al-Shifa Medical Store', owner:'Dr. Ahmed', phone:'0300-7654321', city:'Lahore', address:'Main Boulevard, Lahore', business_type:'Pharmacy / Medical Store', status:'Active', created_at:new Date().toISOString() }
-    ];
-    saveShops();
-  }
+  // Demo shops removed: sirf Supabase wali shops
   renderTypeFilter();
   renderShops();
+  loadShopsFromSupabase();
   updateSaBadge();
   fillCurrentLogin();
 </script>
