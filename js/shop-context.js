@@ -156,3 +156,17 @@ function mstechApplyShopContext(){
   if(hint) hint.textContent = 'Is type ke liye special fields: ' + cfg.special_fields.join(' • ');
 }
 document.addEventListener('DOMContentLoaded', mstechApplyShopContext);
+
+// ---- SHOP GATE: shop select kiye baghair system work nahi karega ----
+document.addEventListener('DOMContentLoaded',function(){
+  var page=(location.pathname.split('/').pop()||'').toLowerCase();
+  if(['','index.html','login.html','superadmin.html','superadmin-login.html','supabase-test.html'].indexOf(page)!==-1) return;
+  var shop=window.mstechGetActiveShop ? mstechGetActiveShop() : null;
+  var sid=shop&&(shop.supabase_id||shop.id);
+  var isUuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sid||'');
+  if(shop && isUuid) return;
+  var d=document.createElement('div');
+  d.style.cssText='position:fixed;inset:0;background:rgba(2,6,23,.96);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;text-align:center;color:#fff;font-family:Segoe UI,Arial';
+  d.innerHTML='<div style="max-width:520px;background:#0f172a;border:1px solid #334155;border-radius:20px;padding:32px"><div style="font-size:42px">👑</div><h2 style="margin:10px 0">Pehle Shop Create / Select Karo</h2><p style="color:#94a3b8;line-height:1.7">SuperAdmin se shop create karke select karo. Uske baad hi pura system work karega aur sara data Supabase me usi shop ke sath save hoga.</p><a href="superadmin.html" style="display:inline-block;margin-top:18px;background:#0284c7;color:#fff;padding:13px 22px;border-radius:12px;text-decoration:none;font-weight:800">👑 SuperAdmin Kholo →</a><br><a href="login.html" style="display:inline-block;margin-top:14px;color:#7dd3fc">Pehle Login karo</a></div>';
+  document.body.appendChild(d);
+});
