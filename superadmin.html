@@ -191,7 +191,11 @@
       <label>Shop / Business Name *</label><input id="f_shop_name" required placeholder="e.g. BM Mobile Zone" />
       <label>Owner Name *</label><input id="f_owner" required placeholder="e.g. Muhammad Bilal" />
       <div class="grid2">
-        <div><label>Phone *</label><input id="f_phone" required placeholder="03xx-xxxxxxx" /></div>
+        <div><label>Phone *</label><input id="f_phone" required placeholder="03xx-xxxxxxx" />
+      <label style="margin-top:12px">Shop Login Email * <span style="color:#94a3b8">(login.html par yehi email chalega)</span></label>
+      <input id="f_login_email" type="email" placeholder="e.g. bm@yourshop.com" />
+      <label style="margin-top:12px">Shop Login Password * <span style="color:#94a3b8">(kam se kam 6 characters)</span></label>
+      <input id="f_login_password" type="text" placeholder="e.g. shop123" /></div>
         <div><label>City</label><input id="f_city" placeholder="e.g. Lahore" /></div>
       </div>
       <label>Shop Address</label><input id="f_address" placeholder="e.g. Hall Road, Lahore" />
@@ -287,25 +291,20 @@
 
   function loadShops(){ try{ const v=JSON.parse(localStorage.getItem(SHOPS_KEY)||'null'); if(Array.isArray(v)) return v; }catch(e){} return []; }
   function saveShops(){ try{ localStorage.setItem(SHOPS_KEY, JSON.stringify(shops)); }catch(e){} }
-  // ===== SUPABASE SYNC: shop Supabase me save/load =====
-  async function sbUser(){ try{ if(!window.supabaseClient) return null; const r=await window.supabaseClient.auth.getUser(); return r.data&&r.data.user; }catch(e){ return null; } }
+  // ===== SUPABASE: SuperAdmin ALAG chalega, login.html ki zaroorat nahi =====
   async function loadShopsFromSupabase(){
-    const user=await sbUser();
-    if(!user){ if(typeof mstechToast==='function') mstechToast('⚠️ Pehle normal Login karo, phir shop Supabase me save hogi'); return; }
-    try{ localStorage.setItem('mstech_user_id',user.id); }catch(e){}
-    const res=await window.supabaseClient.from('shops').select('*').eq('owner_id',user.id).order('created_at',{ascending:false});
-    if(res.error){ alert('Supabase shops error: '+res.error.message+'\n\nPehle SQL Editor me database/supabase-shops.sql run karo.'); return; }
-    shops=(res.data||[]).map(function(s){ return {id:s.id, supabase_id:s.id, shop_id:s.shop_code, shop_name:s.shop_name, owner:s.owner, phone:s.phone, city:s.city, address:s.address, business_type:s.business_type, status:s.status, created_at:s.created_at}; });
+    if(!window.supabaseClient){ return; }
+    const res=await window.supabaseClient.from('shops').select('*').order('created_at',{ascending:false});
+    if(res.error){ alert('Supabase shops error: '+res.error.message+'\n\nPehle SQL Editor me database/supabase-shops.sql (nayi wali) run karo.'); return; }
+    shops=(res.data||[]).map(function(s){return {id:s.id,supabase_id:s.id,shop_id:s.shop_code,shop_name:s.shop_name,owner:s.owner,phone:s.phone,city:s.city,address:s.address,business_type:s.business_type,status:s.status,shop_email:s.shop_email,shop_password:s.shop_password,created_at:s.created_at};});
     saveShops(); renderShops();
   }
   async function saveShopToSupabase(shop){
-    const user=await sbUser();
-    if(!user) throw new Error('Pehle normal Login karo (login.html), phir SuperAdmin se shop banao. Baghair login shop Supabase me save nahi hogi.');
-    const row={owner_id:user.id, shop_code:shop.shop_id, shop_name:shop.shop_name, owner:shop.owner, phone:shop.phone, city:shop.city||'', address:shop.address||'', business_type:shop.business_type, status:shop.status||'Active'};
+    if(!window.supabaseClient) throw new Error('Supabase connect nahi hua. js/config.js check karo.');
+    const row={shop_code:shop.shop_id,shop_name:shop.shop_name,owner:shop.owner,phone:shop.phone,city:shop.city||'',address:shop.address||'',business_type:shop.business_type,status:shop.status||'Active',shop_email:(shop.shop_email||'').toLowerCase(),shop_password:shop.shop_password||''};
     const isUuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(shop.supabase_id||shop.id||'');
-    let res;
-    if(isUuid){ res=await window.supabaseClient.from('shops').update(row).eq('id',shop.supabase_id||shop.id).select().single(); }
-    else { res=await window.supabaseClient.from('shops').insert(row).select().single(); }
+    let res=isUuid?await window.supabaseClient.from('shops').update(row).eq('id',shop.supabase_id||shop.id).select().single()
+                   :await window.supabaseClient.from('shops').insert(row).select().single();
     if(res.error) throw res.error;
     shop.id=res.data.id; shop.supabase_id=res.data.id; shop.shop_id=res.data.shop_code;
     return shop;
@@ -473,11 +472,16 @@
     if(!name){ errEl.textContent='Shop Name zaroori hai.'; return; }
     if(!owner){ errEl.textContent='Owner Name zaroori hai.'; return; }
     if(!phone){ errEl.textContent='Phone zaroori hai.'; return; }
+    var _le=(document.getElementById('f_login_email')||{}).value||'', _lp=(document.getElementById('f_login_password')||{}).value||'';
+    if(!_le.includes('@')){ errEl.textContent='Shop Login Email sahi likho.'; return; }
+    if(_lp.length<6){ errEl.textContent='Shop Login Password kam se kam 6 characters ho.'; return; }
 
     const payload = { shop_name:name, owner, phone,
       city: document.getElementById('f_city').value.trim(),
       address: document.getElementById('f_address').value.trim(),
       business_type: selectedType, status: document.getElementById('f_status').value,
+      shop_email: (document.getElementById('f_login_email')||{}).value ? document.getElementById('f_login_email').value.trim().toLowerCase() : '',
+      shop_password: (document.getElementById('f_login_password')||{}).value ? document.getElementById('f_login_password').value : '',
       created_at: new Date().toISOString() };
 
     if(editingId){
@@ -582,7 +586,7 @@
 
   // ===== INIT =====
   shops = loadShops();
-  // Demo shops removed: sirf Supabase wali shops
+  // Demo shops removed
   renderTypeFilter();
   renderShops();
   loadShopsFromSupabase();
