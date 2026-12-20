@@ -79,15 +79,11 @@
         </div>
 
         <button class="btn" id="loginBtn" type="submit">Login to Dashboard →</button>
-        <p class="msg info" id="msg">Supabase se login karein. Account nahi hai to neeche Create Account dabayen.</p>
+        <p class="msg info" id="msg">Shop ka Email + Password likho jo SuperAdmin ne shop banate waqt diya tha.</p>
       </form>
 
-      <button class="btn" id="signupBtn" type="button" style="background:#1e293b;border:1px solid #334155">Create Account (Sign Up)</button>
-      <div class="demo">
-        <b>Real Login:</b><br />
-        Pehli dafa ho to email + 6+ character password likh kar <b>Create Account</b> dabayen, phir Login dabayen.<br />
-        Demo login khatam kar diya gaya hai, taake Dashboard loop na kare.
-      </div>
+      
+      <div class="demo"><b>Shop Login:</b><br />Email + Password SuperAdmin shop banate waqt deta hai.<br />Login hote hi aapki shop ki category ke mutabiq pura system khulega.<br /><a href="superadmin-login.html" style="color:#7dd3fc">👑 SuperAdmin Login (alag)</a></div>
 
       <p class="back"><a href="index.html">← Back to Home</a></p>
     </section>
@@ -133,30 +129,34 @@
       btn.textContent = 'Logging in…';
       showMsg('Checking credentials…', 'info');
 
-      // 3. REAL LOGIN — Supabase Auth
+      // 3. SHOP LOGIN — Supabase shops table se email+password check
       if (!window.supabaseClient) {
         btn.disabled = false; btn.textContent = 'Login to Dashboard →';
         showMsg('Supabase connect nahi hua. js/config.js aur internet check karo.', 'error');
         return;
       }
-      window.supabaseClient.auth.signInWithPassword({ email: email, password: password })
+      window.supabaseClient.from('shops').select('*')
+        .eq('shop_email', email.toLowerCase()).eq('shop_password', password).maybeSingle()
         .then(function (res) {
           if (res.error) throw res.error;
+          if (!res.data) { btn.disabled=false; btn.textContent='Login to Dashboard →'; showMsg('Email ya password ghalat hai, ya shop abhi bani nahi. SuperAdmin se shop banwao.', 'error'); return; }
+          if (res.data.status && res.data.status !== 'Active') { btn.disabled=false; btn.textContent='Login to Dashboard →'; showMsg('Ye shop Inactive hai. SuperAdmin se rabta karo.', 'error'); return; }
+          var s=res.data;
+          var shop={id:s.id,supabase_id:s.id,shop_id:s.shop_code,shop_name:s.shop_name,owner:s.owner,phone:s.phone,city:s.city,address:s.address,business_type:s.business_type,status:s.status,shop_email:s.shop_email};
           try {
-            localStorage.setItem('mstech_logged_in', '1');
-            localStorage.setItem('mstech_user_email', email); if(res.data&&res.data.user)localStorage.setItem('mstech_user_id',res.data.user.id);
-            localStorage.setItem('mstech_remember', remember ? '1' : '0');
-          } catch (err) {}
-          showMsg('Login successful! Opening Dashboard…', 'success');
-          setTimeout(function () { var s=null;try{s=JSON.parse(localStorage.getItem('mstech_active_shop')||'null')}catch(e){} window.location.href = s ? 'dashboard.html' : 'superadmin.html'; }, 600);
+            localStorage.setItem('mstech_logged_in','1');
+            localStorage.setItem('mstech_user_email', email);
+            localStorage.setItem('mstech_active_shop', JSON.stringify(shop));
+            localStorage.setItem('mstech_settings', JSON.stringify({shop_name:s.shop_name,business_type:s.business_type,phone:s.phone||'',address:s.address||'',owner:s.owner||'',active_shop_id:s.shop_code}));
+          } catch(e) {}
+          showMsg('Login successful! '+s.shop_name+' ('+s.business_type+') khul raha hai…','success');
+          setTimeout(function(){ window.location.href='dashboard.html'; },600);
         })
-        .catch(function (err) {
-          btn.disabled = false; btn.textContent = 'Login to Dashboard →';
-          var m = (err && err.message) || 'Login fail ho gaya.';
-          if (m.toLowerCase().indexOf('invalid login') !== -1) m = 'Email ya password ghalat hai. Account nahi banaya to pehle Create Account dabayen.';
-          if (m.toLowerCase().indexOf('email not confirmed') !== -1) m = 'Email confirm nahi hua. Supabase > Authentication > Users me user ko confirm karo, ya email confirmation off karo.';
-          showMsg(m, 'error');
+        .catch(function(err){
+          btn.disabled=false; btn.textContent='Login to Dashboard →';
+          showMsg('Login error: '+((err&&err.message)||err)+' — SQL me supabase-shops.sql (nayi wali) run ki hai?', 'error');
         });
+    });
     });
 
     // Forgot password — Supabase reset email
@@ -165,53 +165,19 @@
       var email = document.getElementById('email').value.trim();
       if (!email || !email.includes('@')) { showMsg('Pehle apna email likho, phir Forgot password dabao.', 'error'); return; }
       if (!window.supabaseClient) { showMsg('Supabase connect nahi hua.', 'error'); return; }
-      window.supabaseClient.auth.resetPasswordForEmail(email).then(function(res){
-        if (res.error) throw res.error;
-        showMsg('Password reset email bhej diya gaya hai. Inbox check karo.', 'success');
-      }).catch(function(err){ showMsg((err && err.message) || 'Reset email nahi gaya.', 'error'); });
+      showMsg('Password SuperAdmin ke paas hota hai. SuperAdmin se shop ka password poochho / change karwao.','info');
     });
 
-    // Create Account — Supabase Sign Up
-    document.getElementById('signupBtn').addEventListener('click', function () {
-      var email = document.getElementById('email').value.trim();
-      var password = document.getElementById('password').value;
-      if (!email || !email.includes('@')) { showMsg('Please enter a valid email address.', 'error'); return; }
-      if (!password || password.length < 6) { showMsg('Password must be at least 6 characters.', 'error'); return; }
-      if (!window.supabaseClient) { showMsg('Supabase connect nahi hua. js/config.js check karo.', 'error'); return; }
-      btn.disabled = true; showMsg('Account bana raha hoon…', 'info');
-      window.supabaseClient.auth.signUp({ email: email, password: password })
-        .then(function (res) {
-          btn.disabled = false;
-          if (res.error) throw res.error;
-          if (res.data && res.data.session) {
-            try { localStorage.setItem('mstech_logged_in','1'); localStorage.setItem('mstech_user_email', email); if(res.data&&res.data.user)localStorage.setItem('mstech_user_id',res.data.user.id); } catch(e) {}
-            showMsg('Account ban gaya! Opening Dashboard…', 'success');
-            setTimeout(function(){ window.location.href='dashboard.html'; }, 600);
-          } else {
-            showMsg('Account ban gaya. Agar email confirmation on hai to inbox se confirm karo, phir Login dabayen.', 'success');
-          }
-        })
-        .catch(function (err) {
-          btn.disabled = false;
-          showMsg((err && err.message) || 'Account nahi bana.', 'error');
-        });
     });
 
-    // Agar Supabase session pehle se hai to seedha dashboard.
-    // Sirf localStorage flag par redirect NAHI karna — usi se loop banta tha.
-    (async function () {
-      try {
-        if (!window.supabaseClient) return;
-        var user = await window.mstechGetUser();
-        if (user) {
-          try { localStorage.setItem('mstech_logged_in','1'); localStorage.setItem('mstech_user_email', user.email || ''); } catch(e) {}
-          showMsg('Already logged in. Opening Dashboard…', 'success');
-          setTimeout(function () { window.location.href = 'dashboard.html'; }, 600);
-        } else {
-          try { localStorage.removeItem('mstech_logged_in'); } catch(e) {}
-        }
-      } catch (e) {}
-    })();
+    // Agar shop pehle se login hai to seedha dashboard
+    try {
+      var _s=JSON.parse(localStorage.getItem('mstech_active_shop')||'null');
+      if (localStorage.getItem('mstech_logged_in')==='1' && _s && _s.supabase_id) {
+        showMsg('Already logged in: '+_s.shop_name+'. Opening Dashboard…','success');
+        setTimeout(function(){ window.location.href='dashboard.html'; },600);
+      }
+    } catch(e) {}
   </script>
 </body>
 </html>
