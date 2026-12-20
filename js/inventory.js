@@ -1,144 +1,434 @@
-/* MS.TECH Dashboard — Premium + Supabase Shop Data
-   FIX: Login loop khatam. Guard ab Supabase Auth user nahi mangta,
-   sirf shop-login (mstech_active_shop) check karta hai, jo login.html set karta hai.
-   Shortcuts: Ctrl+K Search | Alt+R/F2 Refresh | Alt+H/F1 Help | Esc Clear
-   Alt+1 Dashboard Alt+2 Inventory Alt+3 Purchases Alt+4 Sales Alt+5 Customers
-   Alt+6 Suppliers Alt+7 Expenses Alt+8 Accounts Alt+9 Reports Alt+0 Settings
-   Alt+N New Sale | Alt+L Logout | Alt+P Print */
-(function(){
-"use strict";
-var $=function(id){return document.getElementById(id)};
-var shop=null; try{shop=JSON.parse(localStorage.getItem('mstech_active_shop')||'null')}catch(e){}
-var logged=localStorage.getItem('mstech_logged_in')==='1';
-// ---- LOGIN LOOP FIX V2: supabase_id na ho to bhi rukna nahi, recover karo ----
-function normShop(s){
-  if(!s)return null;
-  var id=s.supabase_id||s.uuid||(/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(s.id||'')?s.id:null);
-  if(id)s.supabase_id=id;
-  return s;
-}
-shop=normShop(shop);
-function showLoginNeeded(reason){
-  document.body.innerHTML='<div style="font-family:Segoe UI,Arial;color:#fff;background:radial-gradient(900px 500px at 20% 0%,#0ea5e955,transparent),#020617;min-height:100vh;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px"><div style="background:#0f172a;border:1px solid #334155;border-radius:22px;padding:34px;max-width:520px"><div style="font-size:44px">🔐</div><h2>Shop Login Nahi Mila</h2><p style="color:#94a3b8;line-height:1.7">'+reason+'</p><p style="color:#64748b;font-size:12px">Debug: logged='+logged+' • email='+(localStorage.getItem('mstech_user_email')||'—')+' • shop='+(shop?(shop.shop_name||shop.shop_id||'yes'):'none')+'</p><a href="login.html" style="display:inline-block;background:linear-gradient(90deg,#0284c7,#7c3aed);color:#fff;padding:13px 22px;border-radius:12px;text-decoration:none;font-weight:900">Shop Login Kholo →</a><br><a href="superadmin-login.html" style="display:inline-block;margin-top:14px;color:#fbbf24">👑 SuperAdmin Login</a></div></div>';
-}
-async function recoverShop(){
-  // 1) Active shop hai lekin supabase_id missing hai -> email se Supabase se le lo
-  var email=(shop&&shop.shop_email)||localStorage.getItem('mstech_user_email');
+/* ============================================================
+   MS.TECH Universal ERP — js/inventory.js (Updated V3)
+   FIX: Login loop khatam. Purana code Supabase Auth user mangta tha,
+   na mile to login.html bhej deta tha. Ab shop-login chalega:
+   - Shop mstech_active_shop se milegi, missing ho to email se
+     Supabase shops table se auto-recover hogi
+   - Products shop_id se load/save honge (owner_id nahi)
+   Shortcuts: Ctrl+K/F Search | Ctrl+N/Alt+N New | Ctrl+E Export
+   Ctrl+P Print | Alt+R/F2 Refresh | Alt+H/F1 Help | Esc Band
+   Delete Selected delete | Alt+1..0 Saare modules
+   ============================================================ */
+window.mstechShop=null;
+try{window.mstechShop=JSON.parse(localStorage.getItem('mstech_active_shop')||'null')}catch(e){}
+if(window.mstechShop&&!window.mstechShop.supabase_id&&/^[0-9a-f-]{36}$/i.test(window.mstechShop.id||''))window.mstechShop.supabase_id=window.mstechShop.id;
+window.mstechGetUser=async function(){
+  if(window.mstechShop&&window.mstechShop.supabase_id)return{id:window.mstechShop.supabase_id,email:window.mstechShop.shop_email};
+  var email=(window.mstechShop&&window.mstechShop.shop_email)||localStorage.getItem('mstech_user_email');
   if(window.supabaseClient&&email){
     var r=await window.supabaseClient.from('shops').select('*').eq('shop_email',email.toLowerCase()).maybeSingle();
-    if(r.data){var s=r.data;shop={id:s.id,supabase_id:s.id,shop_id:s.shop_code,shop_name:s.shop_name,owner:s.owner,phone:s.phone,city:s.city,address:s.address,business_type:s.business_type,status:s.status,shop_email:s.shop_email};
-      try{localStorage.setItem('mstech_active_shop',JSON.stringify(shop));localStorage.setItem('mstech_logged_in','1')}catch(e){}
-      return true;}
+    if(r.data){var s=r.data;window.mstechShop={id:s.id,supabase_id:s.id,shop_id:s.shop_code,shop_name:s.shop_name,business_type:s.business_type,shop_email:s.shop_email};
+      try{localStorage.setItem('mstech_active_shop',JSON.stringify(window.mstechShop));localStorage.setItem('mstech_logged_in','1')}catch(e){}
+      return{id:s.id,email:s.shop_email};}
   }
-  return !!(shop&&shop.supabase_id);
-}
-// Premium look inject
-(function(){var st=document.createElement('style');st.textContent=
- '.card,.stat-card,.panel{background:linear-gradient(160deg,rgba(30,41,59,.92),rgba(15,23,42,.92))!important;border:1px solid #334155!important;border-radius:18px!important;box-shadow:0 18px 40px rgba(0,0,0,.35);transition:.18s}'
- +'.card:hover,.stat-card:hover,.panel:hover{transform:translateY(-3px);border-color:#38bdf8!important}'
- +'.btn.primary{background:linear-gradient(90deg,#0284c7,#7c3aed)!important;border:0!important}'
- +'::-webkit-scrollbar{width:9px}::-webkit-scrollbar-thumb{background:#334155;border-radius:99px}';
- document.head.appendChild(st);})();
-function money(n){return 'Rs '+(Number(n)||0).toLocaleString('en-PK',{maximumFractionDigits:0})}
-function toast(m){var e=$('toast');if(e){e.textContent=m;e.style.display='block';setTimeout(function(){e.style.display='none'},3200)}}
-function set(id,v){var e=$(id);if(e)e.textContent=v}
-var chart=null,allSales=[];
-var FEATURES=['Login loop fix','Supabase se live data','Sirf apni shop ka data (shop_id filter)','Shop verify from Supabase','Category ke mutabiq heading','Today sales','Total sales','Purchases total','Expenses total','Profit calculate','Inventory value','Low stock count','Low stock list','Customer outstanding','Supplier outstanding','Recent sales table','7/30 din chart','Global search','Auto refresh 60 sec','Manual refresh Alt+R','Live clock','Online/offline status','User email show','Avatar letter','Logout confirm','Module shortcuts Alt+1-0','Ctrl+K search','Alt+N new sale','Alt+P print','Help modal Alt+H','Esc clear search','Mobile sidebar','Toast messages','Empty state message','Loading state','Error message clear','Currency format Rs','Number format','Date show','Premium glass UI'];
-function helpModal(){
- var d=$('dashHelp');
- if(!d){d=document.createElement('div');d.id='dashHelp';
-  d.style.cssText='position:fixed;inset:0;background:#000c;z-index:9999;display:none;align-items:center;justify-content:center;padding:18px';
-  d.innerHTML='<div style="background:#0f172a;border:1px solid #334155;border-radius:18px;max-width:720px;width:100%;max-height:85vh;overflow:auto;padding:22px;color:#e2e8f0;font-family:Segoe UI,Arial">'
-  +'<h2>⌨️ Dashboard Shortcuts</h2><p style="line-height:2;color:#cbd5e1">Ctrl+K Search • Alt+R / F2 Refresh • Alt+H / F1 Help • Esc Clear<br>'
-  +'Alt+1 Dashboard • Alt+2 Inventory • Alt+3 Purchases • Alt+4 Sales/POS • Alt+5 Customers<br>'
-  +'Alt+6 Suppliers • Alt+7 Expenses • Alt+8 Accounts • Alt+9 Reports • Alt+0 Settings<br>'
-  +'Alt+N New Sale • Alt+P Print • Alt+L Logout</p>'
-  +'<h2>⭐ Premium Features ('+FEATURES.length+')</h2><p style="color:#94a3b8;line-height:1.9;font-size:13px">'
-  +FEATURES.map(function(f,i){return (i+1)+'. '+f}).join(' • ')+'</p>'
-  +'<button onclick="document.getElementById(\'dashHelp\').style.display=\'none\'" style="width:100%;padding:13px;border:0;border-radius:12px;background:#0284c7;color:#fff;font-weight:900;cursor:pointer">Band Karo (Esc)</button></div>';
-  document.body.appendChild(d);}
- d.style.display='flex';
-}
-async function load(){
- if(!shop||!shop.supabase_id){var ok=await recoverShop();if(!ok){showLoginNeeded('Login.html se shop pick karke login karo. Agar login kar chuke ho to ye screen wajah bata rahi hai, loop nahi hoga.');return}}
- set('userEmail',shop.shop_email||localStorage.getItem('mstech_user_email')||'');
- set('avatarLetter',(shop.shop_name||'M').charAt(0).toUpperCase());
- set('todayText',new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+' • '+shop.shop_name+' ('+shop.business_type+')');
- if(!window.supabaseClient){set('supabaseMode','🔴 Supabase connect nahi — js/config.js check karo');return}
- set('supabaseMode','⏳ Supabase se '+shop.shop_name+' ka data load ho raha hai…');
- // Shop Supabase me ab bhi hai ya nahi, verify karo (login loop nahi banega)
- var chk=await window.supabaseClient.from('shops').select('id,shop_name,business_type,status').eq('id',shop.supabase_id).maybeSingle();
- if(chk.error){set('supabaseMode','🔴 Supabase error: '+chk.error.message+' — permission SQL run karo');return}
- if(!chk.data){set('supabaseMode','⚠️ Ye shop Supabase me nahi mili. Dobara login karo.');return}
- var sid=shop.supabase_id;
- var res=await Promise.all([
-  window.supabaseClient.from('products').select('*').eq('shop_id',sid),
-  window.supabaseClient.from('sales').select('*').eq('shop_id',sid).order('created_at',{ascending:false}).limit(200),
-  window.supabaseClient.from('purchases').select('*').eq('shop_id',sid).order('created_at',{ascending:false}).limit(200),
-  window.supabaseClient.from('expenses').select('*').eq('shop_id',sid).order('created_at',{ascending:false}).limit(200),
-  window.supabaseClient.from('customers').select('*').eq('shop_id',sid).limit(500),
-  window.supabaseClient.from('suppliers').select('*').eq('shop_id',sid).limit(500)
- ]);
- var products=res[0].data||[],sales=res[1].data||[],purchases=res[2].data||[],expenses=res[3].data||[],customers=res[4].data||[],suppliers=res[5].data||[];
- allSales=sales;
- var err=res.find(function(r){return r.error});
- set('supabaseMode',err?'⚠️ Kuch data load nahi hua: '+err.error.message:'🟢 Live Supabase Data — '+shop.shop_name+' • '+(navigator.onLine?'Online':'Offline'));
- var amt=function(r){return Number(r.total_amount||r.grand_total||r.total||r.amount||0)};
- var today=new Date().toDateString();
- var todaySales=sales.filter(function(s){return new Date(s.created_at).toDateString()===today});
- var salesTotal=sales.reduce(function(a,s){return a+amt(s)},0);
- var purTotal=purchases.reduce(function(a,s){return a+amt(s)},0);
- var expTotal=expenses.reduce(function(a,s){return a+amt(s)},0);
- var invValue=products.reduce(function(a,p){return a+(Number(p.stock||p.quantity||0)*Number(p.purchase_price||p.cost_price||p.price||0))},0);
- var low=products.filter(function(p){return Number(p.stock||p.quantity||0)<=Number(p.min_stock||p.reorder_level||5)});
- set('statSales',money(todaySales.reduce(function(a,s){return a+amt(s)},0)));
- set('statSalesSub','Aaj '+todaySales.length+' sale • Total '+money(salesTotal));
- set('statPurchases',money(purTotal));set('statExpenses',money(expTotal));
- set('statProfit',money(salesTotal-purTotal-expTotal));set('statProfitSub','Sales − Purchases − Expenses');
- set('statInventory',money(invValue));set('statInventorySub',products.length+' products');
- set('statLowStock',low.length);
- set('statCustOut',money(customers.reduce(function(a,c){return a+Number(c.opening_balance||c.balance||0)},0)));
- set('statSupOut',money(suppliers.reduce(function(a,c){return a+Number(c.opening_balance||c.balance||0)},0)));
- var ll=$('lowStockList');
- if(ll)ll.innerHTML=low.length?low.slice(0,8).map(function(p){return '<div style="padding:8px 0;border-bottom:1px solid #1e293b">⚠️ <b>'+(p.name||p.product_name||'Product')+'</b> <span style="color:#fca5a5">Stock: '+(p.stock||p.quantity||0)+'</span></div>'}).join(''):'<p style="color:#86efac">✅ Koi low stock nahi</p>';
- renderSales(sales);drawChart(sales);
-}
-function renderSales(sales){
- var b=$('recentSalesBody');if(!b)return;
- var q=(($('globalSearch')||{}).value||'').toLowerCase();
- var list=sales.filter(function(s){return !q||JSON.stringify(s).toLowerCase().includes(q)}).slice(0,10);
- if($('emptySales'))$('emptySales').style.display=list.length?'none':'block';
- b.innerHTML=list.map(function(s){return '<tr><td>'+(s.invoice_no||s.id||'').toString().slice(0,12)+'</td><td>'+new Date(s.created_at).toLocaleDateString()+'</td><td>'+(s.customer_name||'Walk-in')+'</td><td>'+money(s.total_amount||s.grand_total||s.total||s.amount)+'</td><td>'+(s.payment_method||s.status||'—')+'</td></tr>'}).join('');
-}
-function drawChart(sales){
- var c=$('salesChart');if(!c||typeof Chart==='undefined')return;
- var days=Number(($('chartRange')||{}).value||7),labels=[],data=[];
- for(var i=days-1;i>=0;i--){var d=new Date();d.setDate(d.getDate()-i);labels.push(d.toLocaleDateString('en-GB',{day:'numeric',month:'short'}));
-  data.push(sales.filter(function(s){return new Date(s.created_at).toDateString()===d.toDateString()}).reduce(function(a,s){return a+Number(s.total_amount||s.grand_total||s.total||s.amount||0)},0));}
- if(chart)chart.destroy();
- chart=new Chart(c,{type:'bar',data:{labels:labels,datasets:[{label:'Sales (Rs)',data:data,backgroundColor:'#38bdf8',borderRadius:7}]},options:{responsive:true,plugins:{legend:{labels:{color:'#cbd5e1'}}},scales:{x:{ticks:{color:'#94a3b8'}},y:{ticks:{color:'#94a3b8'}}}}});
-}
-function mstechDashInit(){
- load();setInterval(load,60000);
- var gs=$('globalSearch');if(gs)gs.addEventListener('input',function(){renderSales(allSales)});
- var cr=$('chartRange');if(cr)cr.addEventListener('change',function(){drawChart(allSales)});
- var mb=$('menuBtn');if(mb)mb.onclick=function(){var s=$('sidebar');if(s)s.classList.toggle('open')};
- var lo=$('logoutBtn');if(lo)lo.onclick=function(){if(confirm('Logout karna hai?')){localStorage.removeItem('mstech_logged_in');localStorage.removeItem('mstech_active_shop');location.href='login.html'}};
-}
-if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mstechDashInit);else mstechDashInit();
-var PAGES={'1':'dashboard.html','2':'inventory.html','3':'purchases.html','4':'sales.html','5':'customers.html','6':'suppliers.html','7':'expenses.html','8':'accounts.html','9':'reports.html','0':'settings.html'};
-document.addEventListener('keydown',function(e){
- var k=e.key.toLowerCase();
- if(e.ctrlKey&&k==='k'){e.preventDefault();var g=$('globalSearch');if(g){g.focus();g.select()}}
- else if(e.altKey&&PAGES[k]){e.preventDefault();location.href=PAGES[k]}
- else if(e.altKey&&k==='r'){e.preventDefault();load();toast('↻ Data refresh ho gaya')}
- else if(e.altKey&&k==='h'){e.preventDefault();helpModal()}
- else if(e.altKey&&k==='n'){e.preventDefault();location.href='sales.html'}
- else if(e.altKey&&k==='p'){e.preventDefault();window.print()}
- else if(e.altKey&&k==='l'){e.preventDefault();var lo=$('logoutBtn');if(lo)lo.click()}
- else if(e.key==='F1'){e.preventDefault();helpModal()}
- else if(e.key==='F2'){e.preventDefault();load();toast('↻ Data refresh ho gaya')}
- else if(e.key==='Escape'){var h=$('dashHelp');if(h)h.style.display='none';var g2=$('globalSearch');if(g2&&document.activeElement===g2){g2.value='';renderSales(allSales)}}
-});
-window.mstechDashboardRefresh=load;window.mstechDashboardHelp=helpModal;
+  return null;
+};
+window.mstechInvHelp=function(){
+  var d=document.getElementById('invHelp');
+  if(!d){d=document.createElement('div');d.id='invHelp';
+   d.style.cssText='position:fixed;inset:0;background:#000c;z-index:9999;display:none;align-items:center;justify-content:center;padding:18px';
+   var F=['Login loop fix','Supabase live products','Sirf apni shop ka data','Shop auto-recover','Category filter','Search Ctrl+K','Sort columns','Low stock highlight','Stock in/out','Add/Edit/Delete product','CSV export','CSV import','Print report','Auto SKU','Auto sale price','IMEI/Expiry/Batch/Size fields','Custom category','Row select + Delete key','Premium glass look','Hover effects','Toast messages','Alt+1-0 modules','Alt+R refresh','Alt+N new product','Ctrl+N new','Ctrl+F search','Ctrl+E export','Ctrl+P print','F1 help','F2 refresh','Esc close','Mobile responsive'];
+   d.innerHTML='<div style="background:#0f172a;border:1px solid #334155;border-radius:18px;max-width:700px;width:100%;max-height:85vh;overflow:auto;padding:22px;color:#e2e8f0;font-family:Segoe UI,Arial"><h2>⌨️ Inventory Shortcuts</h2><p style="line-height:2;color:#cbd5e1">Ctrl+K / Ctrl+F Search • Ctrl+N / Alt+N New Product • Ctrl+E Export CSV • Ctrl+P Print<br>Alt+R / F2 Refresh • Alt+H / F1 Help • Esc Band • Delete = selected product delete<br>Alt+1 Dashboard • Alt+2 Inventory • Alt+3 Purchases • Alt+4 Sales • Alt+5 Customers • Alt+6 Suppliers • Alt+7 Expenses • Alt+8 Accounts • Alt+9 Reports • Alt+0 Settings</p><h2>⭐ Premium Features ('+F.length+')</h2><p style="color:#94a3b8;line-height:1.9;font-size:13px">'+F.map(function(f,i){return (i+1)+'. '+f}).join(' • ')+'</p><button onclick="document.getElementById(\'invHelp\').style.display=\'none\'" style="width:100%;padding:13px;border:0;border-radius:12px;background:linear-gradient(90deg,#0284c7,#7c3aed);color:#fff;font-weight:900;cursor:pointer">Band Karo (Esc)</button></div>';
+   document.body.appendChild(d);}
+  d.style.display='flex';
+};
+(function(){var st=document.createElement('style');st.textContent='.card,.panel,.stat-card{background:linear-gradient(160deg,rgba(30,41,59,.92),rgba(15,23,42,.92))!important;border:1px solid #334155!important;border-radius:16px!important;transition:.18s}.card:hover,.panel:hover{border-color:#38bdf8!important}tr:hover td{background:rgba(56,189,248,.07)}::-webkit-scrollbar{width:9px}::-webkit-scrollbar-thumb{background:#334155;border-radius:99px}';document.head.appendChild(st);})();
+
+// ============================================================
+// MS.TECH Universal ERP — js/inventory.js
+// Inventory ka POORA Java — alag file me (HTML me koi logic nahi)
+// Features:
+//  - Add / Edit / Delete Product, Stock In / Out (Adjust)
+//  - Search, Category filter, Stock Status filter, Sort
+//  - Low Stock warning, Stock Value, Total Products
+//  - Export CSV, Import CSV, Print Stock Report
+//  - SuperAdmin type ke mutabiq Categories / Units (shop-context.js se)
+//  - Special Fields: IMEI / Expiry / Batch / Size / Color (type ke mutabiq)
+//  - Demo Mode (localStorage) + Supabase (Real Data) dono
+// Shortcuts (is file me neeche SHORTCUTS section dekhein):
+//  Ctrl+N = New Product | Ctrl+F = Search focus | Ctrl+E = Export CSV
+//  Ctrl+P = Print Report | Esc = Modal band | Del = Selected row delete
+// ============================================================
+
+(function () {
+  'use strict';
+
+  // ---------- Config ----------
+  var LS_KEY = 'mstech_demo_products';
+  var LS_CAT_KEY = 'mstech_custom_categories';
+  var state = { products: [], editingId: null, selectedId: null, sortKey: 'name', sortDir: 1 };
+
+  // ---------- Helpers ----------
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
+  function money(n) { return 'Rs ' + Number(n || 0).toLocaleString('en-PK'); }
+  function loadDemo(key, fb) { try { var v = JSON.parse(localStorage.getItem(key) || 'null'); if (Array.isArray(v)) return v; } catch (e) {} return fb; }
+  function saveDemo(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) {} }
+  function toast(msg) { if (typeof window.mstechToast === 'function') window.mstechToast(msg); else { var el = $('toastMsg'); if (el) { el.textContent = msg; el.style.display = 'block'; setTimeout(function () { el.style.display = 'none'; }, 2500); } } }
+
+  // SuperAdmin type config (shop-context.js se aata hai, warna default)
+  function typeConfig() {
+    if (window.MSTECH_TYPE) return window.MSTECH_TYPE;
+    if (window.MSTECH_BUSINESS_TYPES) return window.MSTECH_BUSINESS_TYPES['Mobile Shop'];
+    return { categories: ['Smartphones', 'Accessories', 'General'], units: ['Pcs', 'Box', 'Pack'], special_fields: ['IMEI / Serial No', 'Warranty (Months)'] };
+  }
+  function allCategories() {
+    var base = typeConfig().categories || [];
+    var custom = loadDemo(LS_CAT_KEY, []);
+    var out = base.slice();
+    custom.forEach(function (c) { if (out.indexOf(c) === -1) out.push(c); });
+    return out;
+  }
+
+  // ---------- Demo seed (sirf pehli dafa, khali hone par) ----------
+  function seedDemo() {
+    return [
+      { id: 'p1', name: 'iPhone 13 (128GB)', sku: 'MOB-1001', category: 'Smartphones', unit: 'Pcs', purchase: 145000, sale: 158000, qty: 8, min_stock: 2, barcode: '8901234567890', imei: '354678901234567', expiry: '', batch: '', size: '', color: 'Blue', supplier: 'BM Traders', location: 'Rack A-1', created_at: new Date().toISOString() },
+      { id: 'p2', name: 'Type-C Fast Cable 1M', sku: 'MOB-1002', category: 'Accessories', unit: 'Pcs', purchase: 350, sale: 850, qty: 120, min_stock: 20, barcode: '8901234567891', imei: '', expiry: '', batch: '', size: '', color: 'White', supplier: 'BM Traders', location: 'Rack B-2', created_at: new Date().toISOString() },
+      { id: 'p3', name: 'AirPods Pro (Copy)', sku: 'MOB-1003', category: 'Accessories', unit: 'Pcs', purchase: 2200, sale: 3500, qty: 3, min_stock: 5, barcode: '8901234567892', imei: '', expiry: '', batch: '', size: '', color: 'White', supplier: 'City Accessories', location: 'Rack B-1', created_at: new Date().toISOString() },
+      { id: 'p4', name: 'Samsung Galaxy A15', sku: 'MOB-1004', category: 'Smartphones', unit: 'Pcs', purchase: 52000, sale: 58500, qty: 0, min_stock: 2, barcode: '8901234567893', imei: '867543210987654', expiry: '', batch: '', size: '', color: 'Black', supplier: 'Samsung Dealer', location: 'Rack A-2', created_at: new Date().toISOString() }
+    ];
+  }
+
+  // ---------- Load ----------
+  async function loadAll() {
+    var isSupabase = false, user = null;
+    if (typeof window.supabaseClient !== 'undefined' && window.supabaseClient) {
+      try { user = await window.mstechGetUser(); } catch (e) {}
+      if (user) {
+        isSupabase = true;
+        var res = await window.supabaseClient.from('products').select('*').eq('shop_id', user.id).order('created_at', { ascending: false });
+        if (!res.error && res.data) { state.products = res.data; }
+        else {
+          // Supabase connected hai lekin query fail hui (table/column/RLS) —
+          // Demo data dikhane ki bajaye ASLI error dikhao taake fix ho sake
+          toast('Supabase products error: ' + (res.error && res.error.message));
+          state.products = [];
+          $('modeText').textContent = 'Supabase Error: ' + (res.error && res.error.message) + ' — SQL Patch (neeche) run karo';
+          fillCategoryFilters(); renderTable(); return;
+        }
+      }
+    }
+    if (!isSupabase) {
+      if (window.supabaseClient) { $('modeText').textContent='⚠️ Shop login nahi mila — pehle login.html se shop login karo.'; }
+      state.products = loadDemo(LS_KEY, seedDemo()); saveDemo(LS_KEY, state.products);
+    }
+    $('modeText').textContent = isSupabase ? 'Connected to Supabase — Real Data' : 'Demo Mode — Supabase keys set karne par Real Data aayega';
+    fillCategoryFilters();
+    renderTable();
+  }
+
+  // ---------- Filters / Category dropdowns ----------
+  function fillCategoryFilters() {
+    var cats = allCategories();
+    var catFilter = $('catFilter');
+    if (catFilter) {
+      var old = catFilter.value;
+      catFilter.innerHTML = '<option value="">All Categories</option>' + cats.map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('') + '<option value="__custom">+ Add New Category…</option>';
+      if (cats.indexOf(old) !== -1) catFilter.value = old;
+    }
+    var fCat = $('f_category');
+    if (fCat) {
+      var old2 = fCat.value;
+      fCat.innerHTML = cats.map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('');
+      if (cats.indexOf(old2) !== -1) fCat.value = old2;
+    }
+    var fUnit = $('f_unit');
+    if (fUnit) {
+      var units = typeConfig().units || ['Pcs'];
+      var oldU = fUnit.value;
+      fUnit.innerHTML = units.map(function (u) { return '<option value="' + esc(u) + '">' + esc(u) + '</option>'; }).join('');
+      if (units.indexOf(oldU) !== -1) fUnit.value = oldU;
+    }
+    var hint = $('specialFieldsHint');
+    if (hint) hint.textContent = 'Special fields for this business type: ' + (typeConfig().special_fields || []).join(' • ');
+    var specLabel = $('specialFieldsLabel');
+    if (specLabel) specLabel.textContent = 'Special Fields — ' + (typeConfig().special_fields || []).join(' / ');
+  }
+
+  function stockStatus(p) {
+    if (Number(p.qty) <= 0) return 'Out of Stock';
+    if (Number(p.qty) <= Number(p.min_stock || 0)) return 'Low Stock';
+    return 'In Stock';
+  }
+
+  // ---------- Render ----------
+  function getFiltered() {
+    var q = ($('searchInput').value || '').trim().toLowerCase();
+    var cf = $('catFilter').value;
+    var sf = $('stockFilter').value;
+    var list = state.products.slice();
+    if (cf === '__custom') { addCustomCategory(); return list; }
+    if (q) list = list.filter(function (p) { return String(p.name || '').toLowerCase().indexOf(q) !== -1 || String(p.sku || '').toLowerCase().indexOf(q) !== -1 || String(p.barcode || '').toLowerCase().indexOf(q) !== -1 || String(p.category || '').toLowerCase().indexOf(q) !== -1; });
+    if (cf) list = list.filter(function (p) { return p.category === cf; });
+    if (sf) list = list.filter(function (p) { return stockStatus(p) === sf; });
+    list.sort(function (a, b) {
+      var k = state.sortKey, av = a[k], bv = b[k];
+      if (k === 'name' || k === 'category') return String(av || '').localeCompare(String(bv || '')) * state.sortDir;
+      return (Number(av || 0) - Number(bv || 0)) * state.sortDir;
+    });
+    return list;
+  }
+
+  function renderTable() {
+    var list = getFiltered();
+    var tb = $('tbody');
+    var totalVal = 0, totalQty = 0, low = 0, out = 0;
+    state.products.forEach(function (p) { totalVal += Number(p.qty || 0) * Number(p.purchase || 0); totalQty += Number(p.qty || 0); if (stockStatus(p) === 'Low Stock') low++; if (stockStatus(p) === 'Out of Stock') out++; });
+    $('stTotal').textContent = state.products.length;
+    $('stQty').textContent = totalQty.toLocaleString('en-PK');
+    $('stValue').textContent = money(totalVal);
+    $('stLow').textContent = low;
+    $('stOut').textContent = out;
+    $('resultCount').textContent = list.length + ' products found';
+    $('emptyBox').style.display = list.length ? 'none' : 'block';
+    tb.innerHTML = list.map(function (p) {
+      var st = stockStatus(p);
+      var pill = st === 'In Stock' ? '<span class="pill green">In Stock</span>' : st === 'Low Stock' ? '<span class="pill amber">Low Stock</span>' : '<span class="pill red">Out of Stock</span>';
+      var margin = Number(p.sale || 0) - Number(p.purchase || 0);
+      var isSel = state.selectedId === p.id ? ' style="background:rgba(56,189,248,.08)"' : '';
+      return '<tr data-id="' + p.id + '"' + isSel + ' onclick="Inv.selectRow(\'' + p.id + '\', this)">' +
+        '<td><b>' + esc(p.name) + '</b><div style="color:#94a3b8;font-size:12px">SKU: ' + esc(p.sku || '—') + ' • ' + esc(p.barcode || '') + '</div></td>' +
+        '<td>' + esc(p.category || '') + '</td>' +
+        '<td>' + money(p.purchase) + '</td><td>' + money(p.sale) + '</td>' +
+        '<td><b>' + Number(p.qty || 0) + ' ' + esc(p.unit || 'Pcs') + '</b></td>' +
+        '<td>' + pill + '</td><td style="color:#86efac">' + money(margin) + '</td>' +
+        '<td style="white-space:nowrap"><button class="btn small" onclick="event.stopPropagation();Inv.openStockModal(\'' + p.id + '\')">📥 Stock</button> ' +
+        '<button class="btn small" onclick="event.stopPropagation();Inv.editProduct(\'' + p.id + '\')">Edit</button> ' +
+        '<button class="btn small danger" onclick="event.stopPropagation();Inv.deleteProduct(\'' + p.id + '\')">Delete</button></td></tr>';
+    }).join('');
+  }
+
+  // ---------- Modal: Add / Edit ----------
+  function openAddModal() {
+    state.editingId = null;
+    $('formTitle').textContent = 'Add New Product';
+    $('productForm').reset();
+    fillCategoryFilters();
+    $('f_min_stock').value = 5;
+    $('formError').textContent = '';
+    $('formModalBg').classList.add('show');
+    setTimeout(function () { $('f_name').focus(); }, 50);
+  }
+  function closeFormModal() { $('formModalBg').classList.remove('show'); }
+  function editProduct(id) {
+    var p = state.products.find(function (x) { return String(x.id) === String(id); });
+    if (!p) return;
+    state.editingId = p.id;
+    $('formTitle').textContent = 'Edit Product — ' + p.name;
+    fillCategoryFilters();
+    $('f_name').value = p.name || '';
+    $('f_sku').value = p.sku || '';
+    $('f_category').value = p.category || '';
+    $('f_unit').value = p.unit || 'Pcs';
+    $('f_purchase').value = p.purchase || 0;
+    $('f_sale').value = p.sale || 0;
+    $('f_qty').value = p.qty || 0;
+    $('f_min_stock').value = p.min_stock != null ? p.min_stock : 5;
+    $('f_barcode').value = p.barcode || '';
+    $('f_imei').value = p.imei || '';
+    $('f_expiry').value = p.expiry || '';
+    $('f_batch').value = p.batch || '';
+    $('f_size').value = p.size || '';
+    $('f_color').value = p.color || '';
+    $('f_supplier').value = p.supplier || '';
+    $('f_location').value = p.location || '';
+    $('formError').textContent = '';
+    $('formModalBg').classList.add('show');
+  }
+  function autoSku() {
+    if ($('f_sku').value.trim()) return;
+    var prefix = (typeConfig().prefix || 'PRD');
+    $('f_sku').value = prefix + '-' + String(Date.now()).slice(-6);
+  }
+  function autoSaleFromPurchase() {
+    var pur = Number($('f_purchase').value || 0);
+    if (pur > 0 && !Number($('f_sale').value || 0)) $('f_sale').value = Math.round(pur * 1.15);
+  }
+  function validateForm(p) {
+    if (!p.name) return 'Product Name is required.';
+    if (!p.category) return 'Category is required.';
+    if (p.purchase < 0 || p.sale < 0 || p.qty < 0) return 'Price / Quantity cannot be negative.';
+    if (p.sale < p.purchase) return 'Sale Price cannot be less than Purchase Price. (Business rule)';
+    var dup = state.products.find(function (x) { return String(x.sku || '').toLowerCase() === String(p.sku || '').toLowerCase() && String(x.id) !== String(state.editingId); });
+    if (p.sku && dup) return 'This SKU already exists. Use a different SKU.';
+    return '';
+  }
+  async function saveProduct(e) {
+    if (e) e.preventDefault();
+    var p = {
+      name: $('f_name').value.trim(), sku: $('f_sku').value.trim(), category: $('f_category').value,
+      unit: $('f_unit').value, purchase: Number($('f_purchase').value || 0), sale: Number($('f_sale').value || 0),
+      qty: Number($('f_qty').value || 0), min_stock: Number($('f_min_stock').value || 0),
+      barcode: $('f_barcode').value.trim(), imei: $('f_imei').value.trim(), expiry: $('f_expiry').value,
+      batch: $('f_batch').value.trim(), size: $('f_size').value.trim(), color: $('f_color').value.trim(),
+      supplier: $('f_supplier').value.trim(), location: $('f_location').value.trim()
+    };
+    var err = validateForm(p);
+    if (err) { $('formError').textContent = err; return; }
+    var btn = $('saveBtn'); btn.disabled = true; btn.textContent = 'Saving…';
+    try {
+      if (window.supabaseClient) {
+        var user = await window.mstechGetUser();
+        if (user) {
+          if (state.editingId) { var up = await window.supabaseClient.from('products').update(p).eq('id', state.editingId); if (up.error) throw up.error; }
+          else { var ins = await window.supabaseClient.from('products').insert(Object.assign({ shop_id: user.id }, p)); if (ins.error) throw ins.error; }
+          await loadAll();
+        } else throw new Error('Shop login nahi mila — login.html se shop login karo');
+      } else {
+        if (state.editingId) { var i = state.products.findIndex(function (x) { return String(x.id) === String(state.editingId); }); if (i >= 0) state.products[i] = Object.assign({}, state.products[i], p); }
+        else state.products.unshift(Object.assign({ id: 'p' + Date.now() }, p));
+        saveDemo(LS_KEY, state.products);
+        renderTable();
+      }
+      closeFormModal(); toast('Product saved successfully');
+    } catch (ex) { $('formError').textContent = 'Error: ' + (ex.message || ex); }
+    finally { btn.disabled = false; btn.textContent = 'Save Product'; }
+  }
+  async function deleteProduct(id) {
+    var p = state.products.find(function (x) { return String(x.id) === String(id); });
+    if (!p) return;
+    if (!confirm('Delete "' + p.name + '"? This cannot be undone.')) return;
+    if (window.supabaseClient) {
+      var user = null; try { user = await window.mstechGetUser(); } catch (e) {}
+      if (user) { var d = await window.supabaseClient.from('products').delete().eq('id', id); if (d.error) { alert('Error: ' + d.error.message); return; } await loadAll(); return; }
+    }
+    state.products = state.products.filter(function (x) { return String(x.id) !== String(id); });
+    saveDemo(LS_KEY, state.products); renderTable(); toast('Product deleted');
+  }
+
+  // ---------- Stock In / Out ----------
+  function openStockModal(id) {
+    var p = state.products.find(function (x) { return String(x.id) === String(id); });
+    if (!p) return;
+    state.selectedId = id;
+    $('stockTitle').textContent = 'Adjust Stock — ' + p.name;
+    $('stockCurrent').textContent = 'Current Stock: ' + Number(p.qty || 0) + ' ' + (p.unit || 'Pcs');
+    $('stockQty').value = '';
+    $('stockType').value = 'in';
+    $('stockNote').value = '';
+    $('stockModalBg').classList.add('show');
+  }
+  function closeStockModal() { $('stockModalBg').classList.remove('show'); }
+  async function saveStock(e) {
+    if (e) e.preventDefault();
+    var p = state.products.find(function (x) { return String(x.id) === String(state.selectedId); });
+    if (!p) return;
+    var qty = Number($('stockQty').value || 0);
+    if (qty <= 0) { alert('Quantity must be greater than 0.'); return; }
+    var type = $('stockType').value;
+    var newQty = type === 'in' ? Number(p.qty || 0) + qty : Number(p.qty || 0) - qty;
+    if (newQty < 0) { alert('Stock cannot go below 0. Current: ' + p.qty); return; }
+    if (window.supabaseClient) {
+      var user = null; try { user = await window.mstechGetUser(); } catch (e) {}
+      if (user) { var up = await window.supabaseClient.from('products').update({ qty: newQty }).eq('id', p.id); if (up.error) { alert('Error: ' + up.error.message); return; } await loadAll(); }
+    } else { p.qty = newQty; saveDemo(LS_KEY, state.products); renderTable(); }
+    closeStockModal(); toast(type === 'in' ? 'Stock added: +' + qty : 'Stock removed: -' + qty);
+  }
+
+  // ---------- Custom Category ----------
+  function addCustomCategory() {
+    var name = prompt('Enter new category name:');
+    if (!name) { $('catFilter').value = ''; renderTable(); return; }
+    name = name.trim();
+    if (!name) return;
+    var custom = loadDemo(LS_CAT_KEY, []);
+    if (custom.indexOf(name) === -1) custom.push(name);
+    saveDemo(LS_CAT_KEY, custom);
+    fillCategoryFilters();
+    $('catFilter').value = name;
+    renderTable(); toast('Category added: ' + name);
+  }
+
+  // ---------- Export / Import / Print ----------
+  function exportCSV() {
+    if (!state.products.length) { alert('No products to export.'); return; }
+    var rows = [['Name', 'SKU', 'Category', 'Unit', 'Purchase', 'Sale', 'Qty', 'Min Stock', 'Barcode', 'IMEI', 'Expiry', 'Batch', 'Size', 'Color', 'Supplier', 'Location']];
+    state.products.forEach(function (p) { rows.push([p.name, p.sku, p.category, p.unit, p.purchase, p.sale, p.qty, p.min_stock, p.barcode, p.imei, p.expiry, p.batch, p.size, p.color, p.supplier, p.location]); });
+    var csv = rows.map(function (r) { return r.map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(','); }).join('\n');
+    var blob = new Blob([csv], { type: 'text/csv' }); var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'inventory-' + new Date().toISOString().slice(0, 10) + '.csv'; a.click();
+    toast('CSV exported');
+  }
+  function importCSV(e) {
+    var file = e.target.files[0]; if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var lines = String(reader.result).split(/\r?\n/).filter(function (l) { return l.trim(); });
+        if (lines.length < 2) { alert('CSV is empty.'); return; }
+        var headers = lines[0].split(',').map(function (h) { return h.replace(/"/g, '').trim().toLowerCase(); });
+        var count = 0;
+        for (var i = 1; i < lines.length; i++) {
+          var vals = lines[i].split(',').map(function (v) { return v.replace(/^"|"$/g, '').trim(); });
+          var obj = {}; headers.forEach(function (h, idx) { obj[h] = vals[idx] || ''; });
+          if (!obj.name) continue;
+          state.products.unshift({ id: 'p' + Date.now() + i, name: obj.name, sku: obj.sku || '', category: obj.category || 'General', unit: obj.unit || 'Pcs', purchase: Number(obj.purchase || 0), sale: Number(obj.sale || 0), qty: Number(obj.qty || 0), min_stock: Number(obj['min stock'] || obj.min_stock || 5), barcode: obj.barcode || '', imei: obj.imei || '', expiry: obj.expiry || '', batch: obj.batch || '', size: obj.size || '', color: obj.color || '', supplier: obj.supplier || '', location: obj.location || '' });
+          count++;
+        }
+        saveDemo(LS_KEY, state.products); renderTable();
+        alert(count + ' products imported successfully.');
+      } catch (ex) { alert('Import error: ' + ex.message); }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  }
+  function printReport() { window.print(); }
+
+  // ---------- Sort / Select ----------
+  function setSort(key) { if (state.sortKey === key) state.sortDir *= -1; else { state.sortKey = key; state.sortDir = 1; } renderTable(); }
+  function selectRow(id) { state.selectedId = id; renderTable(); }
+
+  // ---------- Shortcuts ----------
+  function initShortcuts() {
+    document.addEventListener('keydown', function (e) {
+      var tag = (e.target.tagName || '').toLowerCase();
+      var typing = tag === 'input' || tag === 'textarea' || tag === 'select';
+      // Ctrl/Cmd + key
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey) {
+        var k = e.key.toLowerCase();
+        if (k === 'n') { e.preventDefault(); openAddModal(); return; }
+        if (k === 'f') { e.preventDefault(); var s = $('searchInput'); if (s) s.focus(); return; }
+        if (k === 'e') { e.preventDefault(); exportCSV(); return; }
+        if (k === 'p') { e.preventDefault(); printReport(); return; }
+      }
+
+      if (e.altKey) {
+        var PAGES={'1':'dashboard.html','2':'inventory.html','3':'purchases.html','4':'sales.html','5':'customers.html','6':'suppliers.html','7':'expenses.html','8':'accounts.html','9':'reports.html','0':'settings.html'};
+        var ak=e.key.toLowerCase();
+        if (PAGES[ak]) { e.preventDefault(); location.href=PAGES[ak]; return; }
+        if (ak==='r') { e.preventDefault(); loadAll(); toast('↻ Refresh ho gaya'); return; }
+        if (ak==='h') { e.preventDefault(); window.mstechInvHelp(); return; }
+        if (ak==='n') { e.preventDefault(); openAddModal(); return; }
+      }
+      if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='k') { e.preventDefault(); var s2=$('searchInput'); if(s2){s2.focus();s2.select()} return; }
+      if (e.key==='F1') { e.preventDefault(); window.mstechInvHelp(); return; }
+      if (e.key==='F2') { e.preventDefault(); loadAll(); toast('↻ Refresh ho gaya'); return; }
+      if (e.key === 'Escape') { closeFormModal(); closeStockModal(); return; }
+      if (e.key === 'Delete' && !typing && state.selectedId) { deleteProduct(state.selectedId); return; }
+      // Quick: press "n" on table (not typing) = new product
+      if (!typing && e.key.toLowerCase() === 'n') { openAddModal(); }
+    });
+  }
+
+  // ---------- Public API (HTML onclick="Inv.xxx()" se call hota hai) ----------
+  window.Inv = {
+    openAddModal: openAddModal, closeFormModal: closeFormModal, editProduct: editProduct,
+    deleteProduct: deleteProduct, saveProduct: saveProduct, openStockModal: openStockModal,
+    closeStockModal: closeStockModal, saveStock: saveStock, exportCSV: exportCSV, importCSV: importCSV,
+    printReport: printReport, renderTable: renderTable, setSort: setSort, selectRow: selectRow,
+    addCustomCategory: addCustomCategory, autoSku: autoSku, autoSaleFromPurchase: autoSaleFromPurchase,
+    fillCategoryFilters: fillCategoryFilters, loadAll: loadAll
+  };
+
+  // ---------- Init ----------
+  document.addEventListener('DOMContentLoaded', function () {
+    var form = $('productForm'); if (form) form.addEventListener('submit', saveProduct);
+    var sf = $('stockForm'); if (sf) sf.addEventListener('submit', saveStock);
+    var modalBg = $('formModalBg'); if (modalBg) modalBg.addEventListener('click', function (e) { if (e.target.id === 'formModalBg') closeFormModal(); });
+    var stockBg = $('stockModalBg'); if (stockBg) stockBg.addEventListener('click', function (e) { if (e.target.id === 'stockModalBg') closeStockModal(); });
+    var cf = $('catFilter'); if (cf) cf.addEventListener('change', function () { if (cf.value === '__custom') addCustomCategory(); else renderTable(); });
+    initShortcuts();
+    loadAll();
+  });
 })();
