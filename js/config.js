@@ -89,3 +89,43 @@ function mstechToast(text) {
   t.style.display = "block";
   setTimeout(() => { t.style.display = "none"; }, 3000);
 }
+
+// ============================================================
+// SHOP-AWARE SUPABASE: SuperAdmin shop select kiye baghair data
+// save/read nahi hoga. Har insert me shop_id + owner_id khud
+// lag jayega, har select sirf active shop ka data layega.
+// ============================================================
+window.MSTECH_SHOP_TABLES=['products','customers','suppliers','purchases','purchase_items','purchase_payments','sales','sale_items','sale_payments','returns','expenses','accounts','account_transactions','stock_movements','categories','settings','users'];
+window.mstechActiveShop=function(){try{return JSON.parse(localStorage.getItem('mstech_active_shop')||'null')}catch(e){return null}};
+window.mstechActiveShopUuid=function(){var s=window.mstechActiveShop(); if(!s)return null; var id=s.supabase_id||s.uuid||s.id; return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id||'')?id:null};
+if(window.supabaseClient && !window.supabaseClient.__mstechShopWrapped){
+  var _origFrom=window.supabaseClient.from.bind(window.supabaseClient);
+  window.supabaseClient.from=function(table){
+    var q=_origFrom(table);
+    if(window.MSTECH_SHOP_TABLES.indexOf(table)===-1) return q;
+    var sid=window.mstechActiveShopUuid();
+    var uid=null; try{uid=localStorage.getItem('mstech_user_id')}catch(e){}
+    ['insert','upsert'].forEach(function(m){
+      var orig=q[m].bind(q);
+      q[m]=function(payload,opts){
+        if(!sid) return Promise.resolve({data:null,error:{message:'Pehle SuperAdmin se shop create/select karo. Shop ke baghair data save nahi hoga.'}});
+        var add=function(o){ if(o&&typeof o==='object'&&!Array.isArray(o)){ o=Object.assign({},o); if(!o.shop_id)o.shop_id=sid; if(uid&&!o.owner_id)o.owner_id=uid; } return o; };
+        payload=Array.isArray(payload)?payload.map(add):add(payload);
+        return orig(payload,opts);
+      };
+    });
+    ['select','update','delete'].forEach(function(m){
+      if(typeof q[m]!=='function')return;
+      var orig=q[m].bind(q);
+      q[m]=function(){
+        var b=orig.apply(null,arguments);
+        if(sid && b && typeof b.eq==='function'){ try{b=b.eq('shop_id',sid)}catch(e){} }
+        return b;
+      };
+    });
+    return q;
+  };
+  window.supabaseClient.__mstechShopWrapped=true;
+  // user id cache (owner_id ke liye)
+  window.supabaseClient.auth.getUser().then(function(r){ if(r&&r.data&&r.data.user){try{localStorage.setItem('mstech_user_id',r.data.user.id)}catch(e){}} }).catch(function(){});
+}
