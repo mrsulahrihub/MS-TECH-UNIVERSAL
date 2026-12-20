@@ -432,3 +432,60 @@ window.mstechInvHelp=function(){
     loadAll();
   });
 })();
+
+/* ===== Category Format: Supabase shop type ke mutabiq ===== */
+window.MSTECH_FORMATS={
+ 'Mobile Shop':{icon:'📱',prefix:'MOB',example:'e.g. iPhone 13 (128GB)',categories:['Smartphones','Accessories','Chargers','Cables','Cover / Case','Handsfree','Power Bank','SIM / Card','Repair Parts','General'],units:['Pcs','Box','Pack'],show:['imei','size','color'],labels:{imei:'IMEI / Serial No',size:'Storage / Size',color:'Color'},special:'IMEI / Serial No • Warranty (Months)'},
+ 'Pharmacy / Medical Store':{icon:'💊',prefix:'PHR',example:'e.g. Panadol 500mg (Strip)',categories:['Tablets','Capsules','Syrup','Injection','Drops','Cream / Ointment','Surgical','Baby Care','Vitamins','General'],units:['Strip','Box','Bottle','Pcs','Pack','Tube'],show:['expiry','batch'],labels:{expiry:'Expiry Date *',batch:'Batch No'},special:'Expiry Date • Batch No • Strip/Box packing'},
+ 'Grocery / Kiryana':{icon:'🛒',prefix:'GRC',example:'e.g. Atta 10kg / Sugar 1kg',categories:['Atta / Rice','Daal / Chana','Sugar / Salt','Oil / Ghee','Tea / Coffee','Spices','Snacks','Drinks','Soap / Detergent','General'],units:['Kg','Gram','Liter','Ml','Pcs','Pack','Dozen','Bag','Box'],show:['expiry','size'],labels:{expiry:'Expiry Date',size:'Weight / Size'},special:'Weight (Kg/Gram) • Expiry Date'},
+ 'Restaurant / Cafe':{icon:'🍽️',prefix:'RST',example:'e.g. Chicken Biryani (Plate)',categories:['Biryani / Rice','Karahi','BBQ','Fast Food','Pizza','Drinks','Tea / Coffee','Dessert','General'],units:['Plate','Pcs','Glass','Cup','Pack'],show:['size'],labels:{size:'Size (Small/Large)'},special:'Plate • Size • Table order'},
+ 'Garments / Clothing':{icon:'👕',prefix:'GRM',example:'e.g. Mens Kurta (Large)',categories:['Mens','Womens','Kids','Shalwar Kameez','T-Shirt','Jeans','Abaya','General'],units:['Pcs','Pair','Set','Pack'],show:['size','color','batch'],labels:{size:'Size',color:'Color',batch:'Design / Article No'},special:'Size • Color • Article No'},
+ 'Electronics':{icon:'🔌',prefix:'ELC',example:'e.g. LED TV 32 inch',categories:['TV','Fridge','AC','Washing Machine','Fan','Kitchen','Audio','General'],units:['Pcs','Box','Set'],show:['imei','size','color'],labels:{imei:'Serial No',size:'Size / Model',color:'Color'},special:'Serial No • Warranty • Model'},
+ 'Cosmetics':{icon:'💄',prefix:'COS',example:'e.g. Face Wash 100ml',categories:['Skincare','Makeup','Hair Care','Perfume','Soap','General'],units:['Pcs','Bottle','Tube','Pack','Box'],show:['expiry','size','color'],labels:{expiry:'Expiry Date',size:'Size (ml/g)',color:'Shade / Color'},special:'Expiry • Shade • Size'},
+ 'Hardware':{icon:'🔧',prefix:'HRD',example:'e.g. Cement Bag / Paint 1L',categories:['Cement','Paint','Pipe / Fitting','Electric','Tools','Sanitary','General'],units:['Bag','Kg','Liter','Pcs','Box','Meter','Ft'],show:['size','color'],labels:{size:'Size',color:'Color'},special:'Size • Weight • Color'},
+ 'General Store':{icon:'🏪',prefix:'GEN',example:'e.g. Product name',categories:['General','Food','Household','Personal Care','Stationery'],units:['Pcs','Pack','Box','Kg','Liter'],show:['expiry','size'],labels:{expiry:'Expiry Date',size:'Size'},special:'Expiry • Size'}
+};
+window.mstechApplyFormat=function(){
+  var type=(window.mstechShop&&window.mstechShop.business_type)||'General Store';
+  var f=window.MSTECH_FORMATS[type]||window.MSTECH_FORMATS['General Store'];
+  window.MSTECH_TYPE={categories:f.categories,units:f.units,special_fields:f.special.split(' • ')};
+  var $id=function(i){return document.getElementById(i)};
+  var fill=function(el,arr){if(!el)return;var cur=el.value;el.innerHTML=arr.map(function(x){return '<option value="'+x+'">'+x+'</option>'}).join('');if(arr.indexOf(cur)>-1)el.value=cur};
+  fill($id('f_category'),f.categories);fill($id('f_unit'),f.units);
+  var cf=$id('catFilter');if(cf){var cur2=cf.value;cf.innerHTML='<option value="">All Categories</option>'+f.categories.map(function(x){return '<option value="'+x+'">'+x+'</option>'}).join('');cf.value=cur2}
+  if($id('f_name'))$id('f_name').placeholder=f.example;
+  if($id('f_sku'))$id('f_sku').placeholder='e.g. '+f.prefix+'-1001';
+  ['imei','expiry','batch','size','color'].forEach(function(k){
+    var input=$id('f_'+k);if(!input)return;
+    var wrap=input.closest('div');var show=f.show.indexOf(k)>-1;
+    if(wrap)wrap.style.display=show?'':'none';
+    if(show&&f.labels[k]){var lab=wrap?wrap.querySelector('label'):null;if(lab)lab.textContent=f.labels[k];input.placeholder=f.labels[k].replace(' *','')}
+  });
+  document.querySelectorAll('*').forEach(function(el){
+    if(el.children.length===0&&/Special Fields —/.test(el.textContent))el.textContent='Special Fields — '+f.special;
+    if(el.children.length===0&&/Special fields for this business type:/.test(el.textContent))el.textContent='Special fields for '+type+': '+f.special;
+  });
+  var mt=$id('modeText');
+  if(mt&&window.mstechShop)mt.textContent=f.icon+' '+window.mstechShop.shop_name+' • '+type+' — Connected to Supabase, Real Data';
+  return f;
+};
+// Shop Supabase se FRESH lo (category wahi jo SuperAdmin me select hai)
+var _oldGetUser=window.mstechGetUser;
+window.mstechGetUser=async function(){
+  var email=(window.mstechShop&&window.mstechShop.shop_email)||localStorage.getItem('mstech_user_email');
+  var sid=window.mstechShop&&window.mstechShop.supabase_id;
+  if(window.supabaseClient&&(sid||email)){
+    var q=window.supabaseClient.from('shops').select('*');
+    q=sid?q.eq('id',sid):q.eq('shop_email',email.toLowerCase());
+    var r=await q.maybeSingle();
+    if(r.data){var s=r.data;window.mstechShop={id:s.id,supabase_id:s.id,shop_id:s.shop_code,shop_name:s.shop_name,owner:s.owner,phone:s.phone,city:s.city,address:s.address,business_type:s.business_type,status:s.status,shop_email:s.shop_email};
+      try{localStorage.setItem('mstech_active_shop',JSON.stringify(window.mstechShop));localStorage.setItem('mstech_logged_in','1')}catch(e){}
+      window.mstechApplyFormat();
+      return{id:s.id,email:s.shop_email};}
+  }
+  window.mstechApplyFormat();
+  return _oldGetUser?await _oldGetUser():null;
+};
+document.addEventListener('DOMContentLoaded',function(){setTimeout(window.mstechApplyFormat,300)});
+document.addEventListener('click',function(){setTimeout(window.mstechApplyFormat,150)});
+
