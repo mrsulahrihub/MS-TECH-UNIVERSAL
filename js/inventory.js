@@ -435,8 +435,13 @@ window.mstechInvHelp=function(){
 
 
 window.mstechSaveProduct=async function(payload,editingId){
-  var data=Object.assign({},payload);
-  if(!data.expiry)data.expiry=null;
+  var data=Object.assign({},payload);if(!data.expiry)data.expiry=null;
+  if(!editingId&&data.shop_id&&data.name){
+    var ex=await window.supabaseClient.from('products').select('*').eq('shop_id',data.shop_id).ilike('name',data.name.trim()).eq('category',data.category||'');
+    if(ex.data&&ex.data.length){var oldP=ex.data[0];
+      data.qty=Number(oldP.qty||0)+Number(data.qty||0);editingId=oldP.id;delete data.shop_id;
+      setTimeout(function(){alert('ℹ️ Ye product pehle se mojood tha, naya nahi banaya. Quantity purane me add kar di. Total Qty: '+data.qty)},300);}
+  }
   for(var attempt=0;attempt<15;attempt++){
     var res=editingId?await window.supabaseClient.from('products').update(data).eq('id',editingId):await window.supabaseClient.from('products').insert(data);
     if(!res.error)return res;
@@ -503,7 +508,7 @@ window.mstechGetUser=async function(){
   return _oldGetUser?await _oldGetUser():null;
 };
 document.addEventListener('DOMContentLoaded',function(){setTimeout(window.mstechApplyFormat,300)});
-document.addEventListener('click',function(){setTimeout(window.mstechApplyFormat,150)});
+
 
 /* ===== V6: Premium Print + Extra Features + Shortcuts ===== */
 window.mstechProductsCache=[];
@@ -575,4 +580,32 @@ window.mstechFilterStock=function(mode){
     if(/print/i.test(b.textContent)&&b.id!=='invPremiumBar'){e.preventDefault();e.stopPropagation();window.mstechPremiumPrint()}
   },true);
 })();
+
+/* V9: Force-open + Duplicate merge */
+window.mstechOpenAdd=function(){var m=document.getElementById('formModalBg');if(!m)return;
+ try{window.mstechApplyFormat()}catch(e){}
+ m.classList.add('show');m.style.display='flex';m.style.zIndex='99999';
+ var n=document.getElementById('f_name');if(n)setTimeout(function(){n.focus()},80);};
+document.addEventListener('click',function(e){var b=e.target.closest('button');if(b&&/new product/i.test(b.textContent))setTimeout(window.mstechOpenAdd,60)},true);
+document.addEventListener('keydown',function(e){
+ if(e.altKey&&e.key.toLowerCase()==='n'){e.preventDefault();window.mstechOpenAdd()}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='n'){e.preventDefault();window.mstechOpenAdd()}
+ if(e.altKey&&e.key.toLowerCase()==='m'){e.preventDefault();window.mstechMergeDuplicates()}
+ if(e.key==='Escape'){var m=document.getElementById('formModalBg');if(m)m.style.display=''}},true);
+(function(){var st=document.createElement('style');st.textContent='.modal-bg.show{display:flex!important;z-index:99999!important}';document.head.appendChild(st)})();
+window.mstechMergeDuplicates=async function(){
+  var rows=await window.mstechLoadCache();var groups={};
+  rows.forEach(function(p){var k=(p.name||'').trim().toLowerCase()+'|'+(p.category||'').trim().toLowerCase();(groups[k]=groups[k]||[]).push(p)});
+  var merged=0;
+  for(var k in groups){var g=groups[k];if(g.length<2)continue;
+    var total=g.reduce(function(s,p){return s+Number(p.qty||0)},0);
+    await window.supabaseClient.from('products').update({qty:total}).eq('id',g[0].id);
+    for(var i=1;i<g.length;i++){await window.supabaseClient.from('products').delete().eq('id',g[i].id);merged++}}
+  alert(merged?('✅ '+merged+' duplicate merge ho gaye. Ab same Name + Category ka sirf 1 product rahega.'):'ℹ️ Koi duplicate nahi mila.');
+  location.reload();};
+(function(){function addBtn(){var bar=document.getElementById('invPremiumBar');if(!bar||document.getElementById('mergeBtn'))return;
+ var b=document.createElement('button');b.id='mergeBtn';b.type='button';b.textContent='🔗 Merge Duplicates (Alt+M)';
+ b.style.cssText='padding:10px 14px;border:1px solid #334155;border-radius:11px;background:linear-gradient(160deg,#1e293b,#0f172a);color:#e2e8f0;font-weight:700;cursor:pointer';
+ b.onclick=function(){window.mstechMergeDuplicates()};bar.appendChild(b)}
+ document.addEventListener('DOMContentLoaded',function(){setTimeout(addBtn,900)});setTimeout(addBtn,1600)})();
 
