@@ -33,7 +33,7 @@
     }
     var user = null;
     try { user = await window.mstechGetUser(); } catch (e) {}
-    if (!user) { window.location.href = 'login.html'; return; }
+    if (!user) { try{localStorage.removeItem('mstech_logged_in');}catch(e){} window.location.href = 'login.html'; return; }
     if ($('userEmail')) $('userEmail').textContent = user.email || '';
     if ($('avatarLetter')) $('avatarLetter').textContent = (user.email || 'M').charAt(0).toUpperCase();
     setMode('✅ Connected to Supabase — Live Data', '#86efac');
