@@ -1,3 +1,4 @@
+
 /* ============================================================
    MS.TECH Universal ERP — js/inventory.js (Updated V3)
    FIX: Login loop khatam. Purana code Supabase Auth user mangta tha,
@@ -488,4 +489,75 @@ window.mstechGetUser=async function(){
 };
 document.addEventListener('DOMContentLoaded',function(){setTimeout(window.mstechApplyFormat,300)});
 document.addEventListener('click',function(){setTimeout(window.mstechApplyFormat,150)});
+
+/* ===== V6: Premium Print + Extra Features + Shortcuts ===== */
+window.mstechProductsCache=[];
+window.mstechLoadCache=async function(){
+  try{var u=await window.mstechGetUser();if(!u||!window.supabaseClient)return[];
+  var r=await window.supabaseClient.from('products').select('*').eq('shop_id',u.id).order('name');
+  window.mstechProductsCache=r.data||[];return window.mstechProductsCache}catch(e){return[]}
+};
+window.mstechPremiumPrint=async function(){
+  var rows=await window.mstechLoadCache();
+  var shop=window.mstechShop||{};var f=window.mstechApplyFormat?window.mstechApplyFormat():{icon:'🏪'};
+  var totQty=0,totPur=0,totSale=0,low=0,out=0;
+  var body=rows.map(function(p,i){
+    var q=Number(p.qty||0);totQty+=q;totPur+=q*Number(p.purchase||0);totSale+=q*Number(p.sale||0);
+    if(q<=0)out++;else if(q<=Number(p.min_stock||0))low++;
+    var st=q<=0?'<span style="color:#dc2626;font-weight:700">Out of Stock</span>':(q<=Number(p.min_stock||0)?'<span style="color:#d97706;font-weight:700">Low Stock</span>':'<span style="color:#16a34a;font-weight:700">In Stock</span>');
+    return '<tr><td>'+(i+1)+'</td><td><b>'+(p.name||'')+'</b><br><small>'+(p.sku||'')+' '+(p.barcode||'')+'</small></td><td>'+(p.category||'')+'</td><td>'+q+' '+(p.unit||'')+'</td><td>Rs '+Number(p.purchase||0).toLocaleString()+'</td><td>Rs '+Number(p.sale||0).toLocaleString()+'</td><td>Rs '+(q*Number(p.sale||0)).toLocaleString()+'</td><td>'+st+'</td></tr>';
+  }).join('')||'<tr><td colspan="8" style="text-align:center;padding:30px">No products found</td></tr>';
+  var w=window.open('','_blank');
+  w.document.write('<html><head><title>Inventory Report</title><style>@page{size:A4;margin:12mm}body{font-family:Segoe UI,Arial;color:#0f172a}header{background:linear-gradient(90deg,#0284c7,#7c3aed);color:#fff;padding:20px;border-radius:14px}h1{margin:0;font-size:26px}.sub{opacity:.9}.cards{display:flex;gap:10px;margin:14px 0}.card{flex:1;border:1px solid #e2e8f0;border-radius:12px;padding:12px;text-align:center}.card b{font-size:19px;display:block}table{width:100%;border-collapse:collapse;font-size:12px}th{background:#0f172a;color:#fff;padding:9px;text-align:left}td{padding:8px;border-bottom:1px solid #e2e8f0}tr:nth-child(even)td{background:#f8fafc}tfoot td{background:#e0f2fe;font-weight:800}footer{margin-top:16px;text-align:center;color:#64748b;font-size:11px}@media print{button{display:none}}</style></head><body>'
+  +'<header><h1>'+f.icon+' '+(shop.shop_name||'MS.TECH Shop')+'</h1><div class="sub">'+(shop.business_type||'')+' • Inventory Report • '+new Date().toLocaleString()+'</div><div class="sub">'+(shop.city||'')+' '+(shop.phone||'')+'</div></header>'
+  +'<div class="cards"><div class="card"><b>'+rows.length+'</b>Total Products</div><div class="card"><b>'+totQty+'</b>Total Qty</div><div class="card"><b>Rs '+totPur.toLocaleString()+'</b>Purchase Value</div><div class="card"><b>Rs '+totSale.toLocaleString()+'</b>Sale Value</div><div class="card"><b style="color:#d97706">'+low+'</b>Low Stock</div><div class="card"><b style="color:#dc2626">'+out+'</b>Out of Stock</div></div>'
+  +'<table><thead><tr><th>#</th><th>Product</th><th>Category</th><th>Qty</th><th>Purchase</th><th>Sale</th><th>Stock Value</th><th>Status</th></tr></thead><tbody>'+body+'</tbody>'
+  +'<tfoot><tr><td colspan="3">TOTAL</td><td>'+totQty+'</td><td></td><td></td><td>Rs '+totSale.toLocaleString()+'</td><td></td></tr></tfoot></table>'
+  +'<footer>MS.TECH Universal ERP • Smart Technology. Smarter Business.</footer>'
+  +'<script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>');
+  w.document.close();
+};
+window.mstechSummary=async function(){
+  var rows=await window.mstechLoadCache();
+  var q=0,pur=0,sale=0,low=0,out=0,cats={};
+  rows.forEach(function(p){var n=Number(p.qty||0);q+=n;pur+=n*Number(p.purchase||0);sale+=n*Number(p.sale||0);if(n<=0)out++;else if(n<=Number(p.min_stock||0))low++;cats[p.category||'General']=(cats[p.category||'General']||0)+1});
+  var top=Object.keys(cats).sort(function(a,b){return cats[b]-cats[a]}).slice(0,5).map(function(c){return c+': '+cats[c]}).join(' • ');
+  alert('📊 Inventory Summary\n\nTotal Products: '+rows.length+'\nTotal Qty: '+q+'\nPurchase Value: Rs '+pur.toLocaleString()+'\nSale Value: Rs '+sale.toLocaleString()+'\nExpected Profit: Rs '+(sale-pur).toLocaleString()+'\nLow Stock: '+low+'\nOut of Stock: '+out+'\n\nTop Categories: '+top);
+};
+window.mstechFilterStock=function(mode){
+  document.querySelectorAll('tbody tr').forEach(function(tr){
+    var txt=tr.textContent.toLowerCase();var show=true;
+    if(mode==='low')show=txt.indexOf('low')>-1;
+    if(mode==='out')show=txt.indexOf('out of stock')>-1;
+    tr.style.display=show?'':'none';
+  });
+};
+(function(){
+  function addBar(){
+    if(document.getElementById('invPremiumBar'))return;
+    var anchor=document.getElementById('searchInput');if(!anchor)return;
+    var bar=document.createElement('div');bar.id='invPremiumBar';
+    bar.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin:12px 0';
+    var btns=[['🖨️ Premium Print (Alt+P)',function(){window.mstechPremiumPrint()}],['📊 Summary (Alt+S)',function(){window.mstechSummary()}],['⚠️ Low Stock (Alt+L)',function(){window.mstechFilterStock('low')}],['📦 Out of Stock (Alt+O)',function(){window.mstechFilterStock('out')}],['✖ Clear Filter (Alt+C)',function(){window.mstechFilterStock('all')}]];
+    btns.forEach(function(b){var btn=document.createElement('button');btn.textContent=b[0];btn.type='button';
+      btn.style.cssText='padding:10px 14px;border:1px solid #334155;border-radius:11px;background:linear-gradient(160deg,#1e293b,#0f172a);color:#e2e8f0;font-weight:700;cursor:pointer';
+      btn.onclick=b[1];bar.appendChild(btn)});
+    anchor.closest('div').parentElement.insertBefore(bar,anchor.closest('div').nextSibling);
+  }
+  document.addEventListener('DOMContentLoaded',function(){setTimeout(addBar,600)});
+  setTimeout(addBar,1200);
+  document.addEventListener('keydown',function(e){
+    var k=e.key.toLowerCase();
+    if((e.ctrlKey||e.metaKey)&&k==='p'){e.preventDefault();e.stopPropagation();window.mstechPremiumPrint();return}
+    if(e.altKey&&k==='p'){e.preventDefault();window.mstechPremiumPrint()}
+    if(e.altKey&&k==='s'){e.preventDefault();window.mstechSummary()}
+    if(e.altKey&&k==='l'){e.preventDefault();window.mstechFilterStock('low')}
+    if(e.altKey&&k==='o'){e.preventDefault();window.mstechFilterStock('out')}
+    if(e.altKey&&k==='c'){e.preventDefault();window.mstechFilterStock('all');var s=document.getElementById('searchInput');if(s){s.value='';s.dispatchEvent(new Event('input',{bubbles:true}))}}
+  },true);
+  document.addEventListener('click',function(e){
+    var b=e.target.closest('button');if(!b)return;
+    if(/print/i.test(b.textContent)&&b.id!=='invPremiumBar'){e.preventDefault();e.stopPropagation();window.mstechPremiumPrint()}
+  },true);
+})();
 
