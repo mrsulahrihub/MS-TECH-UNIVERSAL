@@ -1,6 +1,6 @@
 /* ============================================================
   MS.TECH Universal ERP
-  File 04b: js/config.js  [MS-TECH-CONFIG-v2 — Dec 2026] — Supabase Connection Config
+  File 04b: js/config.js — Supabase Connection Config
   Step 05: Database Setup
 
   KAISE SETUP KARNA HAI:
@@ -25,7 +25,7 @@ const SUPABASE_ANON_KEY = "sb_publishable_EPEnuBUO7Zi0Z88IvZ_SaQ_BUksItM7";
 //   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 //   <script src="js/config.js"></script>
 var supabaseClient = null;
-window.supabaseClient = null;  // var is liye, taake window.supabaseClient bhi bane (let window par nahi chadhta)
+window.supabaseClient = null;
 
 if (typeof supabase !== "undefined") {
   // Agar keys abhi placeholder hain to warning do, app crash na ho
@@ -33,7 +33,6 @@ if (typeof supabase !== "undefined") {
     console.warn("MS.TECH: Supabase keys abhi set nahi hui. js/config.js me apni URL + ANON KEY dalo.");
   } else {
     supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-    // FIX: client ko window par bhi rakh do — dashboard/inventory/test sab window.supabaseClient dekhte hain
     window.supabaseClient = supabaseClient;
     window.SUPABASE_URL = SUPABASE_URL;
     window.SUPABASE_ANON_KEY = SUPABASE_ANON_KEY;
