@@ -144,11 +144,11 @@
           if (res.error) throw res.error;
           try {
             localStorage.setItem('mstech_logged_in', '1');
-            localStorage.setItem('mstech_user_email', email);
+            localStorage.setItem('mstech_user_email', email); if(res.data&&res.data.user)localStorage.setItem('mstech_user_id',res.data.user.id);
             localStorage.setItem('mstech_remember', remember ? '1' : '0');
           } catch (err) {}
           showMsg('Login successful! Opening Dashboard…', 'success');
-          setTimeout(function () { window.location.href = 'dashboard.html'; }, 600);
+          setTimeout(function () { var s=null;try{s=JSON.parse(localStorage.getItem('mstech_active_shop')||'null')}catch(e){} window.location.href = s ? 'dashboard.html' : 'superadmin.html'; }, 600);
         })
         .catch(function (err) {
           btn.disabled = false; btn.textContent = 'Login to Dashboard →';
@@ -184,7 +184,7 @@
           btn.disabled = false;
           if (res.error) throw res.error;
           if (res.data && res.data.session) {
-            try { localStorage.setItem('mstech_logged_in','1'); localStorage.setItem('mstech_user_email', email); } catch(e) {}
+            try { localStorage.setItem('mstech_logged_in','1'); localStorage.setItem('mstech_user_email', email); if(res.data&&res.data.user)localStorage.setItem('mstech_user_id',res.data.user.id); } catch(e) {}
             showMsg('Account ban gaya! Opening Dashboard…', 'success');
             setTimeout(function(){ window.location.href='dashboard.html'; }, 600);
           } else {
